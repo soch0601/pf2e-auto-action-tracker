@@ -76,33 +76,35 @@ export class TrackerPipRenderer {
 
         // Pad uncommanded minions with locked pips so the UI never jumps when commanded
         if (isMinion && actionSlots.length === 0) {
-            if (hasQuickenedSnapshot) {
-                pipsToRender.unshift({
-                    entry: null,
-                    isGold: true,
-                    isOver: false,
-                    isLocked: true,
-                    subIdx: 0,
-                    totalCost: 1
-                });
-            }
-            const nonGoldCount = pipsToRender.filter(p => !p.isGold).length;
-            if (nonGoldCount < this.MINION_DEFAULT_PIPS) {
-                const needed = this.MINION_DEFAULT_PIPS - nonGoldCount;
-                for (let i = 0; i < needed; i++) {
-                    pipsToRender.push({
-                        entry: null,
-                        isGold: false,
-                        isOver: false,
-                        isLocked: true,
-                        subIdx: 0,
-                        totalCost: 1
-                    });
-                }
-            }
+            this.padUncommandedMinionPips(pipsToRender, hasQuickenedSnapshot);
         }
 
         return pipsToRender;
+    }
+
+    private static padUncommandedMinionPips(pipsToRender: PipRenderModel[], hasQuickenedSnapshot: boolean): void {
+        if (hasQuickenedSnapshot) {
+            pipsToRender.unshift({
+                entry: null,
+                isGold: true,
+                isOver: false,
+                isLocked: true,
+                subIdx: 0,
+                totalCost: 1
+            });
+        }
+        const nonGoldCount = pipsToRender.filter(p => !p.isGold).length;
+        const needed = this.MINION_DEFAULT_PIPS - nonGoldCount;
+        for (let i = 0; i < needed; i++) {
+            pipsToRender.push({
+                entry: null,
+                isGold: false,
+                isOver: false,
+                isLocked: true,
+                subIdx: 0,
+                totalCost: 1
+            });
+        }
     }
 
     /**

@@ -13,7 +13,7 @@ import { VirtualMinionCombatant } from "./VirtualMinionCombatant.ts";
 import { MovementHistoryService } from "../MovementHistoryService.ts";
 
 export class SummonManager {
-    private static virtualCache = new Map<string, VirtualMinionCombatant>();
+    private static readonly virtualCache = new Map<string, VirtualMinionCombatant>();
 
     /**
      * Central check for whether PF2e Summons Assistant minion tracking is active.
@@ -125,9 +125,12 @@ export class SummonManager {
         for (const [tokenId, data] of Object.entries(store)) {
             const mId = data?.summonedByItemId;
             const mName = ((data?.summonedByItemName as string) || "").toLowerCase();
-            if (mId && mId === itemId) {
-                result.add(tokenId);
-            } else if (!mId && mName && lowerName && (mName === lowerName || lowerName.includes(mName) || mName.includes(lowerName))) {
+            const matchesById = Boolean(mId && mId === itemId);
+            const matchesByName = Boolean(
+                !mId && mName && lowerName &&
+                (mName === lowerName || lowerName.includes(mName) || mName.includes(lowerName))
+            );
+            if (matchesById || matchesByName) {
                 result.add(tokenId);
             }
         }
@@ -137,7 +140,7 @@ export class SummonManager {
     /**
      * Finds the controller combatant in the given combat for a summoned minion actor or token.
      */
-    static findControllerCombatant(combat: any, minionActor: any, tokenDoc?: any): any | undefined {
+    static findControllerCombatant(combat: any, minionActor: any, tokenDoc?: any): any {
         if (!this.isEnabled() || !combat || !this.isEligibleSummonedMinionActor(minionActor, tokenDoc)) {
             return undefined;
         }
@@ -249,97 +252,22 @@ export class SummonManager {
 
         const actor = minionCombatant.actor;
         let currentLogs = [...((minionCombatant.getFlag?.(SCOPE, "log") as any[]) || [])];
+        currentLogs = currentLogs.filter(e => !(e.type === "system" && e.msgId === "System"));
         let stunnedDecrement = (minionCombatant.getFlag?.(SCOPE, "stunnedDecrement") as number) || 0;
 
         if (actionsCount > 0) {
-            // Remove any prior system drain entry before calculating fresh drains
-            currentLogs = currentLogs.filter(e => !(e.type === "system" && e.msgId === "System"));
-
             if (actor) {
-                const isQuickened = Boolean(minionCombatant.getFlag?.(SCOPE, "isQuickenedSnapshot"));
-                const maxAvailable = actionsCount + (isQuickened ? 1 : 0);
-
-                const findCondition = (slug: string) =>
-                    actor.itemTypes?.condition?.find?.((c: any) => c.slug === slug) ??
-                    actor.items?.find?.((i: any) => i.slug === slug) ??
-                    actor.conditions?.bySlug?.(slug)?.[0];
-
-                const getCondVal = (cond: any, slug: string): number => {
-                    if (typeof cond?.value === "number") return cond.value;
-                    if (typeof cond?.system?.value?.value === "number") return cond.system.value.value;
-                    if (typeof actor.getConditionValue === "function") {
-                        const v = actor.getConditionValue(slug);
-                        if (typeof v === "number") return v;
-                    }
-                    if (actor.conditions?.bySlug) {
-                        const active = actor.conditions.bySlug(slug, { active: true })?.[0] ?? actor.conditions.bySlug(slug)?.[0];
-                        if (typeof active?.value === "number") return active.value;
-                    }
-                    // Also check if an effect on the actor grants Slowed/Stunned via badge or name (e.g. "Permanently Slowed 1")
-                    if (slug === "slowed" && actor.hasCondition?.("slowed")) return 1;
-                    return 0;
-                };
-
-                const stunnedCondition = findCondition("stunned");
-                const stunnedVal = getCondVal(stunnedCondition, "stunned");
-                const slowedCondition = findCondition("slowed");
-                const slowedVal = getCondVal(slowedCondition, "slowed");
-                const isParalyzed = Boolean(actor.hasCondition?.("paralyzed") || findCondition("paralyzed"));
-
-                const totalDrain = isParalyzed ? maxAvailable : Math.max(stunnedVal, slowedVal);
-                if (totalDrain > 0) {
-                    const drainedActions = Math.min(totalDrain, maxAvailable);
-                    const label = isParalyzed
-                        ? "Paralyzed"
-                        : (stunnedVal > 0 && slowedVal > 0)
-                            ? `Stunned ${stunnedVal} & Slowed ${slowedVal}`
-                            : (stunnedVal > 0 ? `Stunned ${stunnedVal}` : `Slowed ${slowedVal}`);
-
-                    currentLogs.unshift({
-                        type: "system",
-                        cost: drainedActions,
-                        msgId: "System",
-                        label,
-                        isQuickenedEligible: true,
-                        category: "system",
-                        linkedMessages: []
-                    });
-                }
-
-                // Per PF2e rules, Stunned ONLY decrements when the minion actually gains actions (and loses up to maxAvailable of them)
-                if (stunnedCondition && stunnedVal > 0) {
-                    stunnedDecrement = Math.min(stunnedVal, maxAvailable);
-                    const newVal = stunnedVal - stunnedDecrement;
-                    if (newVal <= 0 && typeof stunnedCondition.delete === "function") {
-                        await stunnedCondition.delete({});
-                    } else if (typeof stunnedCondition.update === "function") {
-                        await stunnedCondition.update({ "system.value.value": newVal });
-                    } else if ("value" in stunnedCondition) {
-                        stunnedCondition.value = Math.max(0, newVal);
-                    }
-                }
+                stunnedDecrement = await this.applyMinionActionDrains(
+                    minionCombatant,
+                    actor,
+                    actionsCount,
+                    currentLogs
+                );
             }
-        } else {
-            // Revoking granted actions (e.g., controller undid Sustain/Command):
-            // 1. Remove the system drain entry from the minion's log
-            currentLogs = currentLogs.filter(e => !(e.type === "system" && e.msgId === "System"));
-
-            // 2. Restore any Stunned value that was decremented when the minion gained actions
-            if (actor && stunnedDecrement > 0) {
-                const existingStunned = actor.itemTypes?.condition?.find?.((c: any) => c.slug === "stunned")
-                    ?? actor.items?.find?.((i: any) => i.slug === "stunned");
-                if (existingStunned) {
-                    const restoredVal = (existingStunned.value ?? 0) + stunnedDecrement;
-                    if (typeof existingStunned.update === "function") {
-                        await existingStunned.update({ "system.value.value": restoredVal });
-                    } else {
-                        existingStunned.value = restoredVal;
-                    }
-                } else if (typeof (actor as any).increaseCondition === "function") {
-                    await (actor as any).increaseCondition("stunned", { value: stunnedDecrement });
-                }
-                stunnedDecrement = 0;
-            }
+        } else if (actor && stunnedDecrement > 0) {
+            // Revoking granted actions (e.g., controller undid Sustain/Command): restore any decremented Stunned value
+            await this.restoreMinionStunned(actor, stunnedDecrement);
+            stunnedDecrement = 0;
         }
 
         await minionCombatant.update({
@@ -348,6 +276,95 @@ export class SummonManager {
             [`flags.${SCOPE}.grantedByMsgId`]: grantedByMsgId,
             [`flags.${SCOPE}.stunnedDecrement`]: stunnedDecrement
         });
+    }
+
+    private static findActorCondition(actor: any, slug: string): any {
+        return actor.itemTypes?.condition?.find?.((c: any) => c.slug === slug) ??
+            actor.items?.find?.((i: any) => i.slug === slug) ??
+            actor.conditions?.bySlug?.(slug)?.[0];
+    }
+
+    private static getActorConditionValue(actor: any, cond: any, slug: string): number {
+        if (typeof cond?.value === "number") return cond.value;
+        if (typeof cond?.system?.value?.value === "number") return cond.system.value.value;
+        if (typeof actor.getConditionValue === "function") {
+            const v = actor.getConditionValue(slug);
+            if (typeof v === "number") return v;
+        }
+        if (actor.conditions?.bySlug) {
+            const active = actor.conditions.bySlug(slug, { active: true })?.[0] ?? actor.conditions.bySlug(slug)?.[0];
+            if (typeof active?.value === "number") return active.value;
+        }
+        // Also check if an effect on the actor grants Slowed/Stunned via badge or name (e.g. "Permanently Slowed 1")
+        if (slug === "slowed" && actor.hasCondition?.("slowed")) return 1;
+        return 0;
+    }
+
+    private static formatDrainLabel(isParalyzed: boolean, stunnedVal: number, slowedVal: number): string {
+        if (isParalyzed) return "Paralyzed";
+        if (stunnedVal > 0 && slowedVal > 0) return `Stunned ${stunnedVal} & Slowed ${slowedVal}`;
+        if (stunnedVal > 0) return `Stunned ${stunnedVal}`;
+        return `Slowed ${slowedVal}`;
+    }
+
+    private static async applyMinionActionDrains(
+        minionCombatant: any,
+        actor: any,
+        actionsCount: number,
+        currentLogs: any[]
+    ): Promise<number> {
+        const isQuickened = Boolean(minionCombatant.getFlag?.(SCOPE, "isQuickenedSnapshot"));
+        const maxAvailable = actionsCount + (isQuickened ? 1 : 0);
+
+        const stunnedCondition = this.findActorCondition(actor, "stunned");
+        const stunnedVal = this.getActorConditionValue(actor, stunnedCondition, "stunned");
+        const slowedCondition = this.findActorCondition(actor, "slowed");
+        const slowedVal = this.getActorConditionValue(actor, slowedCondition, "slowed");
+        const isParalyzed = Boolean(actor.hasCondition?.("paralyzed") || this.findActorCondition(actor, "paralyzed"));
+
+        const totalDrain = isParalyzed ? maxAvailable : Math.max(stunnedVal, slowedVal);
+        if (totalDrain > 0) {
+            currentLogs.unshift({
+                type: "system",
+                cost: Math.min(totalDrain, maxAvailable),
+                msgId: "System",
+                label: this.formatDrainLabel(isParalyzed, stunnedVal, slowedVal),
+                isQuickenedEligible: true,
+                category: "system",
+                linkedMessages: []
+            });
+        }
+
+        // Per PF2e rules, Stunned ONLY decrements when the minion actually gains actions (and loses up to maxAvailable of them)
+        if (!stunnedCondition || stunnedVal <= 0) {
+            return (minionCombatant.getFlag?.(SCOPE, "stunnedDecrement") as number) || 0;
+        }
+
+        const stunnedDecrement = Math.min(stunnedVal, maxAvailable);
+        const newVal = stunnedVal - stunnedDecrement;
+        if (newVal <= 0 && typeof stunnedCondition.delete === "function") {
+            await stunnedCondition.delete({});
+        } else if (typeof stunnedCondition.update === "function") {
+            await stunnedCondition.update({ "system.value.value": newVal });
+        } else if ("value" in stunnedCondition) {
+            stunnedCondition.value = Math.max(0, newVal);
+        }
+        return stunnedDecrement;
+    }
+
+    private static async restoreMinionStunned(actor: any, stunnedDecrement: number): Promise<void> {
+        const existingStunned = actor.itemTypes?.condition?.find?.((c: any) => c.slug === "stunned")
+            ?? actor.items?.find?.((i: any) => i.slug === "stunned");
+        if (existingStunned) {
+            const restoredVal = (existingStunned.value ?? 0) + stunnedDecrement;
+            if (typeof existingStunned.update === "function") {
+                await existingStunned.update({ "system.value.value": restoredVal });
+            } else {
+                existingStunned.value = restoredVal;
+            }
+        } else if (typeof actor.increaseCondition === "function") {
+            await actor.increaseCondition("stunned", { value: stunnedDecrement });
+        }
     }
 
     /**
@@ -378,24 +395,7 @@ export class SummonManager {
             return candidates[0];
         }
 
-        const actor = controllerCombatant.actor;
-        const users = (globalThis as any).game?.users;
-        const usersList = Array.isArray(users)
-            ? users
-            : (users?.contents ?? (typeof users?.filter === "function" ? users.filter(() => true) : []));
-        const findUser = (id: string) =>
-            (typeof users?.get === "function" ? users.get(id) : undefined) ??
-            usersList.find((u: any) => u?.id === id);
-
-        const playerOwnerId = Object.entries(actor?.ownership ?? {}).find(
-            ([userId, level]) => level === 3 && userId !== "default" && !findUser(userId)?.isGM
-        )?.[0];
-
-        const ownerUser = playerOwnerId ? findUser(playerOwnerId) : undefined;
-        const currentUser = (globalThis as any).game?.user;
-        const currentUserId = currentUser?.id;
-        // Only query over socket if a non-GM player owner is currently online and active; otherwise show DialogV2.wait directly on the GM client!
-        const isRemotePlayerActive = Boolean(ownerUser?.active && ownerUser.id !== currentUserId);
+        const { ownerUser, isRemotePlayerActive } = this.resolveRemoteOwnerUser(controllerCombatant.actor);
 
         const radioHtml = candidates
             .map((minion, idx) => `
@@ -455,63 +455,96 @@ export class SummonManager {
         return candidates[0];
     }
 
+    private static resolveRemoteOwnerUser(actor: any): { ownerUser: any; isRemotePlayerActive: boolean } {
+        const users = (globalThis as any).game?.users;
+        let usersList: any[] = [];
+        if (Array.isArray(users)) {
+            usersList = users;
+        } else if (users?.contents) {
+            usersList = users.contents;
+        } else if (typeof users?.filter === "function") {
+            usersList = users.filter(() => true);
+        }
+
+        const findUser = (id: string) =>
+            (typeof users?.get === "function" ? users.get(id) : undefined) ??
+            usersList.find((u: any) => u?.id === id);
+
+        const playerOwnerId = Object.entries(actor?.ownership ?? {}).find(
+            ([userId, level]) => level === 3 && userId !== "default" && !findUser(userId)?.isGM
+        )?.[0];
+
+        const ownerUser = playerOwnerId ? findUser(playerOwnerId) : undefined;
+        const currentUserId = (globalThis as any).game?.user?.id;
+        // Only query over socket if a non-GM player owner is currently online and active; otherwise show DialogV2.wait directly on the GM client!
+        const isRemotePlayerActive = Boolean(ownerUser?.active && ownerUser.id !== currentUserId);
+        return { ownerUser, isRemotePlayerActive };
+    }
+
+    private static isSustainOrCommandAction(action: any): boolean {
+        const slug = (action.slug || "").toLowerCase();
+        const label = (action.label || "").toLowerCase();
+        const sustainOrCommandSlugs = new Set([
+            "sustain-a-spell",
+            "sustain",
+            "sustain-an-effect",
+            "command-an-animal",
+            "command-a-minion"
+        ]);
+        return action.category === "sustain" ||
+            sustainOrCommandSlugs.has(slug) ||
+            label.startsWith("sustain") ||
+            label.startsWith("command");
+    }
+
+    private static narrowMinionCandidates(uncommanded: VirtualMinionCombatant[], action: any): VirtualMinionCombatant[] {
+        const sustainItemId = action.sustainItem?.id;
+        const sustainItemName = (action.sustainItem?.name || action.label || "").toLowerCase();
+
+        let matched = uncommanded;
+        if (sustainItemId) {
+            const byId = uncommanded.filter(m => m.getFlag(SCOPE, "summonedByItemId") === sustainItemId);
+            if (byId.length > 0) matched = byId;
+        }
+
+        if (matched.length > 1 && sustainItemName) {
+            const byName = matched.filter(m => {
+                const itemOriginName = ((m.getFlag(SCOPE, "summonedByItemName") as string) || "").toLowerCase();
+                const matchesOrigin = Boolean(
+                    itemOriginName &&
+                    (sustainItemName === itemOriginName || sustainItemName.includes(itemOriginName) || itemOriginName.includes(sustainItemName))
+                );
+                return matchesOrigin || sustainItemName.includes(m.name.toLowerCase());
+            });
+            // Only narrow by name if it actually distinguishes between candidates (e.g. "Summon Animal (Bear)" vs "Summon Animal (Wolf)")
+            if (byName.length > 0) matched = byName;
+        }
+
+        return matched;
+    }
+
     /**
      * Called when a controller logs an action; if it is a Sustain or Command action, grants 2 actions to the appropriate summon.
      */
     static async handleControllerActionAdded(controllerCombatant: any, action: any, combat?: any): Promise<void> {
         if (!this.isEnabled() || !isCurrentUserActiveGM()) return;
         if (!controllerCombatant || this.isMinion(controllerCombatant)) return;
-
-        const slug = (action.slug || "").toLowerCase();
-        const label = (action.label || "").toLowerCase();
-        const isSustainOrCommand =
-            action.category === "sustain" ||
-            slug === "sustain-a-spell" ||
-            slug === "sustain" ||
-            slug === "sustain-an-effect" ||
-            slug === "command-an-animal" ||
-            slug === "command-a-minion" ||
-            label.startsWith("sustain") ||
-            label.startsWith("command");
-
-        if (!isSustainOrCommand) return;
+        if (!this.isSustainOrCommandAction(action)) return;
 
         const minions = this.getSummonedMinionsForCombatant(controllerCombatant, combat);
-        if (minions.length === 0) return;
-
         const uncommanded = minions.filter(m => this.getGrantedActions(m) === 0);
         if (uncommanded.length === 0) return;
 
         // 0. If the Sustain Reminder card carried a specific minionTokenId, match that minion token directly!
         const explicitMinionTokenId = action.sustainItem?.minionTokenId;
-        if (explicitMinionTokenId) {
-            const directMatch = uncommanded.find(m => m.tokenId === explicitMinionTokenId);
-            if (directMatch) {
-                await this.grantActionsToMinion(directMatch, 2, action.msgId);
-                return;
-            }
+        const directMatch = explicitMinionTokenId ? uncommanded.find(m => m.tokenId === explicitMinionTokenId) : undefined;
+        if (directMatch) {
+            await this.grantActionsToMinion(directMatch, 2, action.msgId);
+            return;
         }
 
         // 1. Try matching by sustained spell itemId or itemName stored when the minion was summoned
-        const sustainItemId = action.sustainItem?.id;
-        const sustainItemName = (action.sustainItem?.name || action.label || "").toLowerCase();
-
-        let matchedCandidates = uncommanded;
-        if (sustainItemId) {
-            const byId = uncommanded.filter(m => m.getFlag(SCOPE, "summonedByItemId") === sustainItemId);
-            if (byId.length > 0) {
-                matchedCandidates = byId;
-            }
-        }
-        if (matchedCandidates.length > 1 && sustainItemName) {
-            const byName = matchedCandidates.filter(m => {
-                const itemOriginName = ((m.getFlag(SCOPE, "summonedByItemName") as string) || "").toLowerCase();
-                return (itemOriginName && (sustainItemName === itemOriginName || sustainItemName.includes(itemOriginName) || itemOriginName.includes(sustainItemName))) ||
-                    sustainItemName.includes(m.name.toLowerCase());
-            });
-            // Only narrow by name if it actually distinguishes between candidates (e.g. "Summon Animal (Bear)" vs "Summon Animal (Wolf)")
-            if (byName.length > 0) matchedCandidates = byName;
-        }
+        const matchedCandidates = this.narrowMinionCandidates(uncommanded, action);
 
         // 2. If only 1 candidate matches, grant immediately; otherwise prompt the controller to choose which minion
         const targetMinion = matchedCandidates.length === 1

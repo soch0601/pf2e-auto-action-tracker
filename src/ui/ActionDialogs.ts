@@ -12,6 +12,8 @@ export class ActionDialogs {
         const defaultType = (isActiveTurn || isMinion) ? "1" : "reaction";
 
         // DialogV2.wait returns the value returned by the button callback
+        const reactionSelected = defaultType === "reaction" ? 'selected' : '';
+        const reactionOption = !isMinion ? `<option value="reaction" ${reactionSelected}>Reaction</option>` : '';
         const result = await (foundry.applications.api.DialogV2 as any).wait({
             window: {
                 title: "Add Manual Action",
@@ -40,7 +42,7 @@ export class ActionDialogs {
                             <option value="1" ${defaultType === "1" ? 'selected' : ''}>1 Action</option>
                             <option value="2">2 Actions</option>
                             <option value="3">3 Actions</option>
-                            ${!isMinion ? `<option value="reaction" ${defaultType === "reaction" ? 'selected' : ''}>Reaction</option>` : ''}
+                            ${reactionOption}
                         </select>
                     </div>
                 </div>

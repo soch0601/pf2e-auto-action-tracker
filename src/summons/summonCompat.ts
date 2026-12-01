@@ -43,20 +43,20 @@ export function getSummonerInfoFromActor(actor: any, tokenDoc?: any): { id?: str
         return { id: fallbackId, uuid: `Actor.${fallbackId}` };
     }
 
-    // Check if any combatant in active combat has already registered this tokenId in flags[SCOPE].minions
-    const tokenId = tokenDoc?.id;
-    const combatants = (globalThis as any).game?.combat?.combatants;
-    if (tokenId && combatants) {
-        const list = Array.isArray(combatants) ? combatants : (combatants.contents ?? Array.from(combatants));
-        for (const c of list) {
-            const minionEntry = (c.getFlag?.(SCOPE, "minions") ?? c.flags?.[SCOPE]?.minions)?.[tokenId];
-            if (minionEntry) {
-                const cActorId = minionEntry.summonerActorId ?? c.actorId ?? c.actor?.id;
-                if (cActorId) return { id: cActorId, uuid: `Actor.${cActorId}` };
-            }
-        }
-    }
+    return findSummonerFromActiveCombat(tokenDoc?.id);
+}
 
+function findSummonerFromActiveCombat(tokenId: string | undefined): { id?: string; uuid?: string } | undefined {
+    const combatants = (globalThis as any).game?.combat?.combatants;
+    if (!tokenId || !combatants) return undefined;
+
+    const list = Array.isArray(combatants) ? combatants : (combatants.contents ?? Array.from(combatants));
+    for (const c of list) {
+        const minionEntry = (c.getFlag?.(SCOPE, "minions") ?? c.flags?.[SCOPE]?.minions)?.[tokenId];
+        if (!minionEntry) continue;
+        const cActorId = minionEntry.summonerActorId ?? c.actorId ?? c.actor?.id;
+        if (cActorId) return { id: cActorId, uuid: `Actor.${cActorId}` };
+    }
     return undefined;
 }
 

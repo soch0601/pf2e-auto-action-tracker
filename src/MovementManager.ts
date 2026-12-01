@@ -310,41 +310,10 @@ export class MovementManager {
         const actor = (combatant as any as Combatant).actor as any as ActorPF2e;
         const speed = ActorManager.getActiveSpeed(actor, movementMode);
 
-        // Detect if Ctrl+Z returned the token to a previous point in its captured history
-        if (coordList.length >= 2) {
-            const latest = coordList[coordList.length - 1];
-            const prevLast = coordList[coordList.length - 2];
-            // If we have at least 3 points and the latest point equals coordList[coordList.length - 3], the user pressed Ctrl+Z!
-            const undoTarget = coordList.length >= 3 ? coordList[coordList.length - 3] : null;
-            if (undoTarget && latest.x === undoTarget.x && latest.y === undoTarget.y && (latest.elevation ?? 0) === (undoTarget.elevation ?? 0)) {
-                // Pop the undone move and the undo step from captured history
-                const trimmed = coordList.slice(0, coordList.length - 2);
-                MovementHistoryService.setCapturedHistory(tokenId, trimmed);
-                const newTotalDist = MovementManager._calculateTotalDistance(tokenDoc.object, trimmed);
-                MovementHistoryService.setLastInteractionDistance(tokenId, newTotalDist);
-
-                const lastResult = ActionManager.getLastAction(combatant);
-                const activeMsgId = lastResult?.isSubAction ? lastResult.subAction?.msgId : lastResult?.entry.msgId;
-                const isActiveMove = activeMsgId ? MovementManager.isMoveAction(activeMsgId) : false;
-
-                if (lastResult && activeMsgId && isActiveMove) {
-                    if (newTotalDist <= 0) {
-                        await ActionManager.removeAction(combatant, activeMsgId);
-                    } else {
-                        const isDifficult = MovementHistoryService.checkDifficultTerrain(tokenDoc.object, trimmed);
-                        const newCost = Math.ceil(newTotalDist / speed);
-                        const label = MovementHistoryService.getMovementLabel(newTotalDist, newCost, movementMode, isDifficult);
-                        await ActionManager.editAction(combatant, activeMsgId, { label, cost: newCost, distance: newTotalDist });
-                    }
-                } else {
-                    await this._performUndo(combatant, actor, tokenDoc);
-                }
-                return;
-            }
-            // Ignore no-op updates where latest equals prevLast
-            if (latest.x === prevLast.x && latest.y === prevLast.y && (latest.elevation ?? 0) === (prevLast.elevation ?? 0)) {
-                return;
-            }
+        // Detect if Ctrl+Z returned the token to a previous point in its captured history (or no-op)
+        const handled = await this._handleCapturedUndoOrNoop(combatant, actor, tokenDoc, coordList, speed, movementMode);
+        if (handled) {
+            return;
         }
 
         // Calculate distance covered in the current coordinate set
@@ -398,6 +367,55 @@ export class MovementManager {
                 distance: delta
             });
         }
+    }
+
+    private static isSameCoord(a: any, b: any): boolean {
+        return Boolean(a && b && a.x === b.x && a.y === b.y && (a.elevation ?? 0) === (b.elevation ?? 0));
+    }
+
+    private static async _handleCapturedUndoOrNoop(
+        combatant: CombatantPF2e,
+        actor: ActorPF2e,
+        tokenDoc: any,
+        coordList: any[],
+        speed: number,
+        movementMode: string
+    ): Promise<boolean> {
+        if (coordList.length < 2) return false;
+
+        const latest = coordList.at(-1);
+        const prevLast = coordList.at(-2);
+        const undoTarget = coordList.length >= 3 ? coordList.at(-3) : null;
+
+        if (!this.isSameCoord(latest, undoTarget)) {
+            // Ignore no-op updates where latest equals prevLast
+            return this.isSameCoord(latest, prevLast);
+        }
+
+        // Pop the undone move and the undo step from captured history
+        const tokenId = tokenDoc.id;
+        const trimmed = coordList.slice(0, -2);
+        MovementHistoryService.setCapturedHistory(tokenId, trimmed);
+        const newTotalDist = MovementManager._calculateTotalDistance(tokenDoc.object, trimmed);
+        MovementHistoryService.setLastInteractionDistance(tokenId, newTotalDist);
+
+        const lastResult = ActionManager.getLastAction(combatant);
+        const activeMsgId = lastResult?.isSubAction ? lastResult.subAction?.msgId : lastResult?.entry.msgId;
+        const isActiveMove = activeMsgId ? MovementManager.isMoveAction(activeMsgId) : false;
+
+        if (lastResult && activeMsgId && isActiveMove) {
+            if (newTotalDist <= 0) {
+                await ActionManager.removeAction(combatant, activeMsgId);
+            } else {
+                const isDifficult = MovementHistoryService.checkDifficultTerrain(tokenDoc.object, trimmed);
+                const newCost = Math.ceil(newTotalDist / speed);
+                const label = MovementHistoryService.getMovementLabel(newTotalDist, newCost, movementMode, isDifficult);
+                await ActionManager.editAction(combatant, activeMsgId, { label, cost: newCost, distance: newTotalDist });
+            }
+        } else {
+            await this._performUndo(combatant, actor, tokenDoc);
+        }
+        return true;
     }
 
     static isMoveAction(msgId: string): boolean {

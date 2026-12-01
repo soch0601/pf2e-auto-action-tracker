@@ -109,11 +109,11 @@ export class ActorManager {
 
         const system = actor.system as any;
         const movement = system.movement;
-        const landTypes = ["stride", "land", "walk", "travel"];
+        const landTypes = new Set(["stride", "land", "walk", "travel"]);
 
         // Handle newer system versions where it is system.movement
         if (movement && movement.speeds) {
-            const typeKey = landTypes.includes(movementMode) ? "land" : movementMode;
+            const typeKey = landTypes.has(movementMode) ? "land" : movementMode;
             const targetSpeed = movement.speeds[typeKey];
             return targetSpeed?.value || speed_floor;
         }
@@ -123,7 +123,7 @@ export class ActorManager {
         const speed = attributes?.speed;
         if (!speed) return speed_floor;
 
-        if (landTypes.includes(movementMode)) {
+        if (landTypes.has(movementMode)) {
             return speed.total ?? speed_floor;
         }
 

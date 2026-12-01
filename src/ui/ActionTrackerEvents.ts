@@ -52,7 +52,8 @@ export class ActionTrackerEvents {
         if (container?.dataset.combatantId) {
             return container.dataset.combatantId;
         }
-        return (container?.parentElement as HTMLElement)?.closest('[data-combatant-id]')?.getAttribute('data-combatant-id') ?? undefined;
+        const parentCombatantEl = (container?.parentElement as HTMLElement)?.closest('[data-combatant-id]') as HTMLElement | null;
+        return parentCombatantEl?.dataset.combatantId;
     }
 
     /**
@@ -85,24 +86,8 @@ export class ActionTrackerEvents {
         const combatantId = btn.dataset.combatantId || this.resolveCombatantIdFromTarget(btn);
         const combatant = findCombatantById((game as any).combat, combatantId);
 
-        if (btn.classList.contains('grant-button')) {
-            if (combatant && SummonManager.isEnabled()) {
-                if (isCurrentUserActiveGM()) {
-                    await SummonManager.toggleManualGrant(combatant);
-                } else if (combatantId) {
-                    await SocketSender.sendToggleMinionGrant(combatantId);
-                }
-            }
-            return;
-        }
-
-        if (btn.classList.contains('finish-button')) {
-            await this.handleFinishButtonClick(btn, combatant);
-            return;
-        }
-
-        if (btn.classList.contains('add-button')) {
-            if (combatant) await ActionDialogs.showManualActionDialog(combatant);
+        const handled = await this.handleSpecialButtonClick(btn, combatant, combatantId);
+        if (handled) {
             return;
         }
 
@@ -117,6 +102,35 @@ export class ActionTrackerEvents {
 
         await (ui.sidebar as any).activateTab("chat");
         this.scrollToAndHighlightMessage(msgId, !!message);
+    }
+
+    private static async handleSpecialButtonClick(
+        btn: HTMLElement,
+        combatant: any,
+        combatantId: string | undefined
+    ): Promise<boolean> {
+        if (btn.classList.contains('grant-button')) {
+            if (combatant && SummonManager.isEnabled()) {
+                if (isCurrentUserActiveGM()) {
+                    await SummonManager.toggleManualGrant(combatant);
+                } else if (combatantId) {
+                    await SocketSender.sendToggleMinionGrant(combatantId);
+                }
+            }
+            return true;
+        }
+
+        if (btn.classList.contains('finish-button')) {
+            await this.handleFinishButtonClick(btn, combatant);
+            return true;
+        }
+
+        if (btn.classList.contains('add-button')) {
+            if (combatant) await ActionDialogs.showManualActionDialog(combatant);
+            return true;
+        }
+
+        return false;
     }
 
     private static async handleFinishButtonClick(btn: HTMLElement, combatant: any) {
@@ -181,7 +195,7 @@ export class ActionTrackerEvents {
 
         const index = parseInt(target.dataset.index || "-1");
         const combatantId = this.resolveCombatantIdFromTarget(target);
-        const combatant = findCombatantById((game as any).combat, combatantId) as any | undefined;
+        const combatant = findCombatantById((game as any).combat, combatantId) as any;
 
         if (!combatant) return;
 

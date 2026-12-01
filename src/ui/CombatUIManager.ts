@@ -114,9 +114,9 @@ export class CombatUIManager {
         }
 
         // --- 1. Build Tracker Container ---
-        const { container, overflowCount } = this.buildTrackerContainerDom(
+        const { container } = this.buildTrackerContainerDom({
             combatant,
-            mount.mode,
+            mode: mount.mode,
             isCompact,
             isGM,
             isOwner,
@@ -124,9 +124,9 @@ export class CombatUIManager {
             log,
             flattenedLog,
             mapDisplay,
-            !!mapMountTarget,
+            hasMapMountTarget: !!mapMountTarget,
             renderKey
-        );
+        });
 
         // --- 5. DOM Injection ---
         if (isCompact && existingContainer) {
@@ -170,22 +170,32 @@ export class CombatUIManager {
     /**
      * Builds the `.pf2e-auto-action-tracker-container` DOM element for either a normal combatant or a summoned minion.
      */
-    static buildTrackerContainerDom(
-        combatant: CombatantPF2e,
-        mode: "core" | "pf2e-hud",
-        isCompact: boolean,
-        isGM: boolean,
-        isOwner: boolean,
-        isMinion: boolean,
-        log: readonly any[],
-        flattenedLog: any[],
-        mapDisplay: any,
-        hasMapMountTarget: boolean,
-        renderKey: string
-    ): { container: HTMLElement; overflowCount: number } {
-        const { slots: actionSlots, overspent: overspentActions } = ActorManager.allocateSlots(combatant, log, 'action');
-        const hasQuickened = ActorManager.hasQuickenedSnapshot(combatant);
-        const pipsToRender = TrackerPipRenderer.buildActionPipModels(actionSlots, overspentActions, isMinion, hasQuickened);
+    static buildTrackerContainerDom(options: {
+        combatant: CombatantPF2e;
+        mode: "core" | "pf2e-hud";
+        isCompact: boolean;
+        isGM: boolean;
+        isOwner: boolean;
+        isMinion: boolean;
+        log: readonly any[];
+        flattenedLog: any[];
+        mapDisplay: any;
+        hasMapMountTarget: boolean;
+        renderKey: string;
+    }): { container: HTMLElement; overflowCount: number } {
+        const {
+            combatant,
+            mode,
+            isCompact,
+            isGM,
+            isOwner,
+            isMinion,
+            log,
+            flattenedLog,
+            mapDisplay,
+            hasMapMountTarget,
+            renderKey
+        } = options;
 
         const container = document.createElement("div");
         container.className = `pf2e-auto-action-tracker-container ${isCompact ? 'compact' : 'standard'} ${isMinion ? 'minion-tracker' : ''}`.trim();
@@ -193,6 +203,43 @@ export class CombatUIManager {
         container.dataset.renderKey = renderKey;
         container.dataset.combatantId = (combatant as any).id;
         container.addEventListener('click', (e) => e.stopPropagation());
+
+        const { actionLine, overflowCount } = this.buildActionLineDom({
+            combatant,
+            isCompact,
+            isGM,
+            isOwner,
+            isMinion,
+            log,
+            flattenedLog,
+            mapDisplay,
+            hasMapMountTarget
+        });
+        container.appendChild(actionLine);
+
+        const reactionLine = this.buildReactionLineDom(combatant, log, isCompact, actionLine, mapDisplay);
+        if (reactionLine) {
+            container.appendChild(reactionLine);
+        }
+
+        return { container, overflowCount };
+    }
+
+    private static buildActionLineDom(params: {
+        combatant: CombatantPF2e;
+        isCompact: boolean;
+        isGM: boolean;
+        isOwner: boolean;
+        isMinion: boolean;
+        log: readonly any[];
+        flattenedLog: any[];
+        mapDisplay: any;
+        hasMapMountTarget: boolean;
+    }): { actionLine: HTMLElement; overflowCount: number } {
+        const { combatant, isCompact, isGM, isOwner, isMinion, log, flattenedLog, mapDisplay, hasMapMountTarget } = params;
+        const { slots: actionSlots, overspent: overspentActions } = ActorManager.allocateSlots(combatant, log, 'action');
+        const hasQuickened = ActorManager.hasQuickenedSnapshot(combatant);
+        const pipsToRender = TrackerPipRenderer.buildActionPipModels(actionSlots, overspentActions, isMinion, hasQuickened);
 
         const actionLine = document.createElement("div");
         actionLine.className = `action-line ${isCompact ? 'compact' : ''}`.trim();
@@ -220,13 +267,7 @@ export class CombatUIManager {
         }
 
         const overflowCount = pipState.overflowCount;
-
-        let compactOverspend = false;
-        if (isCompact) {
-            compactOverspend = hasCompactOverspendTint(overflowCount);
-        }
-
-        if (compactOverspend) {
+        if (isCompact && hasCompactOverspendTint(overflowCount)) {
             actionLine.classList.add("compact-overspent");
         }
 
@@ -253,25 +294,33 @@ export class CombatUIManager {
             TrackerPipRenderer.renderActionButton(combatant, actionLine);
         }
 
-        container.appendChild(actionLine);
+        return { actionLine, overflowCount };
+    }
 
-        // Reactions Line
+    private static buildReactionLineDom(
+        combatant: CombatantPF2e,
+        log: readonly any[],
+        isCompact: boolean,
+        actionLine: HTMLElement,
+        mapDisplay: any
+    ): HTMLElement | null {
         const { slots: reactionSlots } = ActorManager.allocateSlots(combatant, log, 'reaction');
 
-        const reactionLine = document.createElement("div");
-        reactionLine.className = `reaction-line ${isCompact ? 'compact' : ''}`.trim();
-        if (!isCompact) {
-            reactionLine.textContent = "Reactions: ";
-        } else {
+        if (isCompact) {
             const divider = document.createElement("span");
             divider.className = "divider compact";
             divider.textContent = "|";
             actionLine.appendChild(divider);
+            TrackerPipRenderer.renderReactionSlots(combatant, reactionSlots, actionLine);
+            return null;
         }
 
-        TrackerPipRenderer.renderReactionSlots(combatant, reactionSlots, isCompact ? actionLine : reactionLine);
+        const reactionLine = document.createElement("div");
+        reactionLine.className = "reaction-line";
+        reactionLine.textContent = "Reactions: ";
+        TrackerPipRenderer.renderReactionSlots(combatant, reactionSlots, reactionLine);
 
-        if (!isCompact && mapDisplay.core.text) {
+        if (mapDisplay.core.text) {
             const divider = document.createElement("span");
             divider.className = "divider";
             divider.textContent = "|";
@@ -283,11 +332,8 @@ export class CombatUIManager {
             mapLine.dataset.tooltip = mapDisplay.core.tooltip;
             reactionLine.appendChild(mapLine);
         }
-        if (!isCompact) {
-            container.appendChild(reactionLine);
-        }
 
-        return { container, overflowCount };
+        return reactionLine;
     }
 
     /**
@@ -306,128 +352,26 @@ export class CombatUIManager {
 
         const controllerId = (controllerCombatant as any).id;
         const parentList = hostRow.parentElement;
-
-        // Remove any existing minion rows for this controller before re-inserting
-        if (parentList && typeof parentList.querySelectorAll === "function") {
-            const existingMinionRows = parentList.querySelectorAll(
-                `.pf2e-auto-action-tracker-minion-row[data-controller-combatant-id="${controllerId}"], .pf2e-auto-action-tracker-minion-list[data-controller-combatant-id="${controllerId}"]`
-            );
-            existingMinionRows.forEach((el: Element) => el.remove());
-        } else if (typeof hostRow.querySelector === "function") {
-            const legacyInsideList = hostRow.querySelector(".pf2e-auto-action-tracker-minion-list");
-            legacyInsideList?.remove();
-        }
+        this.clearExistingMinionRows(hostRow, parentList, controllerId);
 
         if (!SummonManager.isEnabled() || minions.length === 0) {
             return;
         }
 
         let insertAfterEl: HTMLElement = hostRow;
+        const rowTag = hostRow.tagName === "LI" ? "li" : "div";
 
         for (const minion of minions) {
             const isOwner = isControllerOwner || Boolean(minion.actor?.isOwner);
-            const rowTag = hostRow.tagName === "LI" ? "li" : "div";
-            const minionRow = document.createElement(rowTag);
-            minionRow.className = `pf2e-auto-action-tracker-minion-row ${isCompact ? "compact" : "standard"} ${minion.isDefeated ? "defeated" : ""} ${minion.hidden ? "hidden-token" : ""}`.trim();
-            minionRow.dataset.combatantId = minion.id;
-            minionRow.dataset.controllerCombatantId = controllerId;
-            minionRow.dataset.tokenId = minion.tokenId;
-            minionRow.addEventListener("click", (e) => e.stopPropagation());
-
-            // Portrait + Defeated overlay
-            const portraitWrap = document.createElement("div");
-            portraitWrap.className = "minion-portrait-wrap";
-
-            const img = document.createElement("img");
-            img.className = "minion-token-image";
-            img.src = minion.img;
-            img.alt = minion.name;
-            portraitWrap.appendChild(img);
-
-            if (minion.isDefeated) {
-                const skull = document.createElement("span");
-                skull.className = "minion-defeated-overlay tracker-tooltip";
-                skull.dataset.tooltip = "Defeated";
-                skull.innerHTML = '<i class="fas fa-skull"></i>';
-                portraitWrap.appendChild(skull);
-            }
-
-            // Clicking portrait/header selects and pans to the minion token on the canvas
-            const selectAndPanMinion = (event: MouseEvent) => {
-                event.preventDefault();
-                event.stopPropagation();
-                const tokenObj = minion.tokenDoc?.object ?? (globalThis as any).canvas?.tokens?.get?.(minion.tokenId);
-                if (tokenObj) {
-                    tokenObj.control?.({ releaseOthers: true });
-                    (globalThis as any).canvas?.animatePan?.({ x: tokenObj.center?.x ?? tokenObj.x, y: tokenObj.center?.y ?? tokenObj.y });
-                }
-            };
-
-            const hoverInMinion = (event: MouseEvent) => {
-                const tokenObj = minion.tokenDoc?.object ?? (globalThis as any).canvas?.tokens?.get?.(minion.tokenId);
-                tokenObj?._onHoverIn?.(event);
-            };
-
-            const hoverOutMinion = (event: MouseEvent) => {
-                const tokenObj = minion.tokenDoc?.object ?? (globalThis as any).canvas?.tokens?.get?.(minion.tokenId);
-                tokenObj?._onHoverOut?.(event);
-            };
-
-            portraitWrap.addEventListener("click", selectAndPanMinion);
-            minionRow.addEventListener("mouseenter", hoverInMinion);
-            minionRow.addEventListener("mouseleave", hoverOutMinion);
-
-            // Details column (Name + status icons + 2-line action tracker)
-            const detailsCol = document.createElement("div");
-            detailsCol.className = "minion-details";
-
-            const nameHeader = document.createElement("div");
-            nameHeader.className = "minion-name-header";
-            nameHeader.addEventListener("click", selectAndPanMinion);
-
-            const nameSpan = document.createElement("span");
-            nameSpan.className = "minion-name";
-            nameSpan.textContent = minion.name;
-            nameHeader.appendChild(nameSpan);
-
-            if (minion.isDefeated) {
-                const statusSkull = document.createElement("i");
-                statusSkull.className = "fas fa-skull minion-status-icon defeated-icon tracker-tooltip";
-                statusSkull.dataset.tooltip = "Defeated";
-                nameHeader.appendChild(statusSkull);
-            }
-
-            if (minion.hidden) {
-                const hiddenIcon = document.createElement("i");
-                hiddenIcon.className = "fas fa-eye-slash minion-status-icon hidden-icon tracker-tooltip";
-                hiddenIcon.dataset.tooltip = "Hidden";
-                nameHeader.appendChild(hiddenIcon);
-            }
-
-            detailsCol.appendChild(nameHeader);
-
-            const mLog = DBManager.getLog(minion as any);
-            const mFlattenedLog = ActionManager.getFlattenedActions(minion as any);
-            const mMAP = ActionManager.getCurrentMAP(minion as any);
-            const mMapDisplay = getMapDisplayState(mMAP);
-
-            const { container: minionTracker } = this.buildTrackerContainerDom(
-                minion as any,
-                mount.mode,
+            const minionRow = this.buildMinionRowDom({
+                minion,
+                rowTag,
+                controllerId,
+                mode: mount.mode,
                 isCompact,
                 isGM,
-                isOwner,
-                true,
-                mLog,
-                mFlattenedLog,
-                mMapDisplay,
-                false,
-                `minion-render-${minion.id}`
-            );
-
-            detailsCol.appendChild(minionTracker);
-            minionRow.appendChild(portraitWrap);
-            minionRow.appendChild(detailsCol);
+                isOwner
+            });
 
             if (typeof insertAfterEl.after === "function") {
                 insertAfterEl.after(minionRow);
@@ -439,6 +383,136 @@ export class CombatUIManager {
                 hostRow.appendChild(minionRow);
             }
         }
+    }
+
+    private static clearExistingMinionRows(hostRow: HTMLElement, parentList: HTMLElement | null, controllerId: string) {
+        if (parentList && typeof parentList.querySelectorAll === "function") {
+            const existingMinionRows = parentList.querySelectorAll(
+                `.pf2e-auto-action-tracker-minion-row[data-controller-combatant-id="${controllerId}"], .pf2e-auto-action-tracker-minion-list[data-controller-combatant-id="${controllerId}"]`
+            );
+            existingMinionRows.forEach((el: Element) => el.remove());
+        } else if (typeof hostRow.querySelector === "function") {
+            const legacyInsideList = hostRow.querySelector(".pf2e-auto-action-tracker-minion-list");
+            legacyInsideList?.remove();
+        }
+    }
+
+    private static buildMinionRowDom(params: {
+        minion: VirtualMinionCombatant;
+        rowTag: string;
+        controllerId: string;
+        mode: "core" | "pf2e-hud";
+        isCompact: boolean;
+        isGM: boolean;
+        isOwner: boolean;
+    }): HTMLElement {
+        const { minion, rowTag, controllerId, mode, isCompact, isGM, isOwner } = params;
+        const minionRow = document.createElement(rowTag);
+        minionRow.className = `pf2e-auto-action-tracker-minion-row ${isCompact ? "compact" : "standard"} ${minion.isDefeated ? "defeated" : ""} ${minion.hidden ? "hidden-token" : ""}`.trim();
+        minionRow.dataset.combatantId = minion.id;
+        minionRow.dataset.controllerCombatantId = controllerId;
+        minionRow.dataset.tokenId = minion.tokenId;
+        minionRow.addEventListener("click", (e) => e.stopPropagation());
+
+        const selectAndPanMinion = (event: Event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const tokenObj = minion.tokenDoc?.object ?? (globalThis as any).canvas?.tokens?.get?.(minion.tokenId);
+            if (tokenObj) {
+                tokenObj.control?.({ releaseOthers: true });
+                (globalThis as any).canvas?.animatePan?.({ x: tokenObj.center?.x ?? tokenObj.x, y: tokenObj.center?.y ?? tokenObj.y });
+            }
+        };
+
+        const hoverMinion = (isHoverIn: boolean) => (event: Event) => {
+            const tokenObj = minion.tokenDoc?.object ?? (globalThis as any).canvas?.tokens?.get?.(minion.tokenId);
+            if (isHoverIn) {
+                tokenObj?._onHoverIn?.(event);
+            } else {
+                tokenObj?._onHoverOut?.(event);
+            }
+        };
+
+        const portraitWrap = this.buildMinionPortraitDom(minion, selectAndPanMinion);
+        minionRow.addEventListener("mouseenter", hoverMinion(true));
+        minionRow.addEventListener("mouseleave", hoverMinion(false));
+
+        const detailsCol = document.createElement("div");
+        detailsCol.className = "minion-details";
+        detailsCol.appendChild(this.buildMinionNameHeaderDom(minion, selectAndPanMinion));
+
+        const mLog = DBManager.getLog(minion as any);
+        const mFlattenedLog = ActionManager.getFlattenedActions(minion as any);
+        const mMAP = ActionManager.getCurrentMAP(minion as any);
+        const mMapDisplay = getMapDisplayState(mMAP);
+
+        const { container: minionTracker } = this.buildTrackerContainerDom({
+            combatant: minion as any,
+            mode,
+            isCompact,
+            isGM,
+            isOwner,
+            isMinion: true,
+            log: mLog,
+            flattenedLog: mFlattenedLog,
+            mapDisplay: mMapDisplay,
+            hasMapMountTarget: false,
+            renderKey: `minion-render-${minion.id}`
+        });
+
+        detailsCol.appendChild(minionTracker);
+        minionRow.appendChild(portraitWrap);
+        minionRow.appendChild(detailsCol);
+        return minionRow;
+    }
+
+    private static buildMinionPortraitDom(minion: VirtualMinionCombatant, onSelect: (event: Event) => void): HTMLElement {
+        const portraitWrap = document.createElement("div");
+        portraitWrap.className = "minion-portrait-wrap";
+        portraitWrap.addEventListener("click", onSelect);
+
+        const img = document.createElement("img");
+        img.className = "minion-token-image";
+        img.src = minion.img;
+        img.alt = minion.name;
+        portraitWrap.appendChild(img);
+
+        if (minion.isDefeated) {
+            const skull = document.createElement("span");
+            skull.className = "minion-defeated-overlay tracker-tooltip";
+            skull.dataset.tooltip = "Defeated";
+            skull.innerHTML = '<i class="fas fa-skull"></i>';
+            portraitWrap.appendChild(skull);
+        }
+
+        return portraitWrap;
+    }
+
+    private static buildMinionNameHeaderDom(minion: VirtualMinionCombatant, onSelect: (event: Event) => void): HTMLElement {
+        const nameHeader = document.createElement("div");
+        nameHeader.className = "minion-name-header";
+        nameHeader.addEventListener("click", onSelect);
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "minion-name";
+        nameSpan.textContent = minion.name;
+        nameHeader.appendChild(nameSpan);
+
+        if (minion.isDefeated) {
+            const statusSkull = document.createElement("i");
+            statusSkull.className = "fas fa-skull minion-status-icon defeated-icon tracker-tooltip";
+            statusSkull.dataset.tooltip = "Defeated";
+            nameHeader.appendChild(statusSkull);
+        }
+
+        if (minion.hidden) {
+            const hiddenIcon = document.createElement("i");
+            hiddenIcon.className = "fas fa-eye-slash minion-status-icon hidden-icon tracker-tooltip";
+            hiddenIcon.dataset.tooltip = "Hidden";
+            nameHeader.appendChild(hiddenIcon);
+        }
+
+        return nameHeader;
     }
 
     /**

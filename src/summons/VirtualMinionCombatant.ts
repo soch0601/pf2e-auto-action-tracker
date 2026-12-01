@@ -125,9 +125,9 @@ export class VirtualMinionCombatant {
         if (!controller) return;
 
         const existingMinions = {
-            ...(controller.getFlag?.(SCOPE, "minions") ?? controller.flags?.[SCOPE]?.minions ?? {})
+            ...(controller.getFlag?.(SCOPE, "minions") ?? controller.flags?.[SCOPE]?.minions)
         };
-        const currentStore = { ...(existingMinions[this.tokenId] ?? {}) };
+        const currentStore = { ...existingMinions[this.tokenId] };
 
         for (const [k, v] of Object.entries(updateData)) {
             if (k.startsWith(`flags.${SCOPE}.`)) {

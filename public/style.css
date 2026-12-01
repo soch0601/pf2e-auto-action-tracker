@@ -576,13 +576,13 @@
 
 /* Minion Grant / Command Toggle Button */
 .action-icon.grant-button {
-  font-family: "Font Awesome 6 Free" !important;
+  font-family: "Font Awesome 6 Free", sans-serif !important;
   font-weight: 900;
   font-size: 12px !important;
   margin-left: 6px;
   color: #888888;
   opacity: 0.65;
-  transition: all 0.2s ease;
+  transition: opacity 0.2s ease, color 0.2s ease, transform 0.2s ease;
   display: flex;
   align-items: center;
 }

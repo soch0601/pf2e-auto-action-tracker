@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { SCOPE } from "../src/globals.ts";
+import { SCOPE, GlobalConfig } from "../src/globals.ts";
 import { SettingsManager } from "../src/SettingsManager.ts";
 import { SummonManager, SUMMONS_ASSISTANT_ID, MINION_ID_PREFIX } from "../src/summons/index.ts";
 import { ActorManager } from "../src/ActorManager.ts";
@@ -8,7 +8,6 @@ import { TrackerPipRenderer } from "../src/ui/TrackerPipRenderer.ts";
 import { findCombatantById, findCombatantByMessage } from "../src/foundryCompat.ts";
 import { SocketSender } from "../src/sockets/SocketSender.ts";
 import { MovementManager } from "../src/MovementManager.ts";
-import { GlobalConfig } from "../src/globals.ts";
 
 // --- Mock Foundry Environment ---
 const mockSettings = new Map();
@@ -723,7 +722,7 @@ const card2Data = JSON.parse(createdReminderCards[1].content);
 assert.equal(card1Data.itemId, "spell-summon-undead");
 assert.equal(card2Data.itemId, "spell-summon-undead");
 assert.deepEqual(
-    [card1Data.minionTokenId, card2Data.minionTokenId].sort(),
+    [card1Data.minionTokenId, card2Data.minionTokenId].sort((a, b) => a.localeCompare(b)),
     ["tok-bear", "tok-wolf"],
     "Each Sustain Reminder card should carry its specific minionTokenId"
 );
@@ -826,7 +825,7 @@ globalThis.canvas = {
             for (let i = 1; i < coords.length; i++) {
                 const dx = coords[i].x - coords[i - 1].x;
                 const dy = coords[i].y - coords[i - 1].y;
-                dist += Math.round((Math.sqrt(dx * dx + dy * dy) / 100) * 5);
+                dist += Math.round((Math.hypot(dx, dy) / 100) * 5);
             }
             return { distance: dist };
         }
