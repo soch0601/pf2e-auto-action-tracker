@@ -1,6 +1,6 @@
 import { ActionManager } from "./ActionManager";
 import { SettingsManager } from "./SettingsManager";
-import { CombatUIManager } from "./ui";
+import { CombatUIManager, TokenHudManager } from "./ui";
 import { ItemManager } from "./items/ItemManager";
 import { ChatManager } from "./chat/ChatManager";
 import { ActorManager } from "./ActorManager";
@@ -16,7 +16,7 @@ import { runAllConflictChecks } from "./otherModConflicts";
 import { findPf2eHudTracker } from "./trackerAdapters";
 import { findCombatantByMessage, findCombatantByTokenOrActor, findCombatantById, getCombatants, isCurrentUserActiveGM } from "./foundryCompat";
 import { enqueueAction } from "./actionQueue";
-import { SummonManager } from "./summons";
+import { SummonManager, clearOwnerWarningCache } from "./summons";
 
 let pf2eHudObserver: MutationObserver | undefined;
 let pf2eHudObservedCombatId: string | undefined;
@@ -50,28 +50,29 @@ function observePf2eHudTracker(combat: any): boolean {
     return true;
 }
 
-// Initialization
+// ============================================================================
+// Lifecycle Hooks (Hooks.once)
+// ============================================================================
+
 Hooks.once("init", () => {
     SettingsManager.registerSettings();
     ChatCardRenderer.registerOverrideListeners();
 });
 
-// Style the settings menu
-Hooks.on("renderSettingsConfig", (app: any, html: any) => {
-    SettingsManager.onRenderSettingsConfig(app, html);
-});
-
 Hooks.once("socketlib.ready", () => {
     SocketsManager.initSockets();
-})
+});
 
-// Once it is ready, now we can wrap functions
 Hooks.once("ready", () => {
     isReady = true;
     SettingsManager.migrateSettings();
     runAllConflictChecks();
     WrapperManager.wrapFunctions();
 });
+
+// ============================================================================
+// Runtime Hooks (Hooks.on — alphabetical)
+// ============================================================================
 
 Hooks.on("closeDamageModifierDialog", async (app: any) => {
     if (!isReady) return;
@@ -91,7 +92,13 @@ Hooks.on("closeDamageModifierDialog", async (app: any) => {
     enqueueAction(c.id, async () => await ChatManager.handleDamageModifierDialogRender(combatant, app));
 });
 
-// Create Chat Hook
+// Detect animal companion owners up front and log any ownership warnings
+Hooks.on("combatStart", (combat: EncounterPF2e) => {
+    if (!isReady) return;
+    clearOwnerWarningCache(combat?.id);
+    SummonManager.runCombatStartCompanionDetection(combat);
+});
+
 Hooks.on("createChatMessage", async (message: ChatMessagePF2e) => {
     if (!isReady) return;
     if (!isCurrentUserActiveGM()) return;
@@ -122,7 +129,16 @@ Hooks.on("createChatMessage", async (message: ChatMessagePF2e) => {
     enqueueAction(cId, async () => await ChatManager.handleChatPayload(message));
 });
 
-// Delete Chat hook
+Hooks.on("createItem", (item: any) => ItemManager.handleCreateItem(item));
+
+// Re-render combat tracker when a summoned minion token is created on the scene
+Hooks.on("createToken", (tokenDoc: any) => {
+    if (!isReady) return;
+    if (SummonManager.isEnabled() && SummonManager.isEligibleSummonedMinionActor(tokenDoc?.actor, tokenDoc)) {
+        (ui as any).combat?.render?.();
+    }
+});
+
 Hooks.on("deleteChatMessage", async (message: ChatMessagePF2e) => {
     if (!isReady) return;
     if (!(game as any).combat?.active || !message.id) return;
@@ -142,7 +158,6 @@ Hooks.on("deleteChatMessage", async (message: ChatMessagePF2e) => {
     enqueueAction(c.id, async () => await ChatManager.handleDeletedMessage(combatant, message.id!));
 });
 
-// End of Combat hook
 Hooks.on("deleteCombat", async (combat: EncounterPF2e) => {
     const g = game as unknown as Game;
 
@@ -167,14 +182,39 @@ Hooks.on("deleteCombat", async (combat: EncounterPF2e) => {
 
     ChatManager.clearRerollQueue();
     recentIntent.clear();
+    clearOwnerWarningCache(combat.id);
 
     logInfo("Action Tracker: Cleanup complete for all actors in ended combat.");
+});
+
+Hooks.on("deleteItem", (item: any) => ItemManager.handleDeleteItem(item));
+
+// Drop captured movement state for tokens that leave the scene to prevent memory leaks
+Hooks.on("deleteToken", (tokenDoc: any) => {
+    if (tokenDoc?.id) MovementHistoryService.resetCapturedHistory(tokenDoc.id);
+    if (isReady && SummonManager.isEnabled() && (game as any).combat?.active) {
+        (ui as any).combat?.render?.();
+    }
+});
+
+// Fired by PF2e Summons Assistant right after a summon token is placed.
+Hooks.on("postPf2eSummon", async (tokenDoc: any, summonerItem: any, summonerActor: any) => {
+    if (!isReady) return;
+    if (!SummonManager.isEnabled()) return;
+    await SummonManager.handlePostSummon(tokenDoc, summonerItem, summonerActor);
 });
 
 // Pre-Create Chat Hook (Runs on the client that originated the message)
 Hooks.on("preCreateChatMessage", (message: ChatMessagePF2e) => {
     if (!isReady) return;
     ChatManager.handlePreCreateChatMessage(message);
+});
+
+Hooks.on("preUpdateToken", (tokenDoc: any, update: any, options: any, userId: string) => {
+    logInfo('Options: ', options);
+    if (!isReady) return;
+    if (game.user?.id !== userId) return;
+    MovementManager.handlePreUpdateToken(tokenDoc, update, options);
 });
 
 // Rendering the chat message — v13+ uses renderChatMessageHTML (HTMLElement); legacy renderChatMessage hook
@@ -185,7 +225,6 @@ Hooks.on("renderChatMessageHTML", (message: ChatMessagePF2e, html: HTMLElement) 
     ChatCardRenderer.onRenderChatMessage(message, html);
 });
 
-// UI Hooks for rendering combat tracker
 Hooks.on("renderCombatTracker", (app: any, html: any, data: any) => {
     if (!isReady) return;
     const htmlElement = html instanceof HTMLElement ? html : html[0] || (html.element instanceof HTMLElement ? html.element : null);
@@ -222,108 +261,15 @@ Hooks.on("renderDamageModifierDialog", async (app: any, html: JQuery) => {
     enqueueAction(c.id, async () => await ChatManager.handleDamageModifierDialogRender(combatant, app));
 });
 
-// Chat card changed (like Heal selecting a cost or visibility)
-Hooks.on("updateChatMessage", (message: ChatMessagePF2e, updateData: any) => {
-    if (!isReady) return;
-    const combat = game.combat;
-    if (!combat?.active) return;
-
-    let cId = findCombatantByMessage(combat, message)?.id;
-
-    if (!cId) {
-        const origin = (message as any).getFlag(SCOPE, "damageOrigin") as { originMsgId: string, combatantId: string } | undefined;
-        if (origin?.combatantId) {
-            cId = origin.combatantId;
-        }
-    }
-
-    if (!cId) return;
-
-    if (updateData.flags?.pf2e || updateData.whisper) {
-        if (isCurrentUserActiveGM()) {
-            enqueueAction(cId, async () => await ChatManager.handleChatPayload(message));
-        }
-    }
-
-    // Check for any visibility-related changes
-    const visibilityChanged =
-        updateData.whisper !== undefined ||
-        updateData.blind !== undefined ||
-        "flags" in updateData; // Catching system-specific visibility flags if any
-
-    if (visibilityChanged) {
-        if (combat) {
-            // Trigger a re-render. 
-            // renderPip will now see the new message.visible status 
-            // and swap between the real label and "Secret Action".
-            (ui as any).combat.render();
-        }
-    }
+// Style the settings menu
+Hooks.on("renderSettingsConfig", (app: any, html: any) => {
+    SettingsManager.onRenderSettingsConfig(app, html);
 });
 
-// Update Combat Hooks
-Hooks.on("updateCombat", async (combat: EncounterPF2e, updateData: any, options: any, userId: string) => {
+// Add Exclude from / Include in Action Tracker button on Token HUD
+Hooks.on("renderTokenHUD", (hud: any, html: any) => {
     if (!isReady) return;
-    const g = game as unknown as Game;
-
-    if (!isCurrentUserActiveGM()) return;
-
-    const isTurnChange = "turn" in updateData || "round" in updateData;
-    if (!isTurnChange || !combat.started) return;
-
-    const prev = combat.previous;
-    const curr = { round: combat.round, turn: combat.turn ?? 0 };
-    const isForward = !prev || !prev.round || (curr.round > prev.round) || (curr.round === prev.round && curr.turn > (prev.turn ?? -1));
-
-    if (isForward) {
-        if (prev?.combatantId) {
-            const previousCombatant = findCombatantById(combat, prev.combatantId);
-            if (previousCombatant) await ActionManager.handleEndOfTurn(previousCombatant);
-        }
-
-        const currentCombatant = combat.combatant as unknown as CombatantPF2e;
-        if (currentCombatant) await ActionManager.handleStartOfTurn(currentCombatant);
-    }
-});
-
-// Movement Hooks
-Hooks.on("preUpdateToken", (tokenDoc: any, update: any, options: any, userId: string) => {
-    logInfo('Options: ', options);
-    if (!isReady) return;
-    if (game.user?.id !== userId) return;
-    MovementManager.handlePreUpdateToken(tokenDoc, update, options);
-});
-
-Hooks.on("updateToken", (tokenDoc: any, update: any, options: any, userId: string) => {
-    if (!isReady) return;
-
-    // If a tracked summon's flags or name/texture updated, re-render the combat tracker so its pips update
-    if (SummonManager.isEnabled() && (update.flags?.[SCOPE] || update.name || update.hidden !== undefined)) {
-        if ((game as any).combat?.active) {
-            (ui as any).combat?.render?.();
-        }
-    }
-
-    if (game.user?.id !== userId) return;
-    if (!("x" in update || "y" in update || update.movementAction)) return;
-
-    let combatant: any = tokenDoc.combatant;
-    if (SummonManager.isEnabled()) {
-        const minionCombatant = SummonManager.resolveMinionCombatant(game.combat, tokenDoc.id, tokenDoc.actor?.id);
-        if (minionCombatant) {
-            combatant = minionCombatant;
-        }
-    }
-    if (!combatant?.id) return;
-
-    enqueueAction(combatant.id, async () => await MovementManager.handleTokenUpdate(tokenDoc, update, options));
-});
-
-// Fired by PF2e Summons Assistant right after a summon token is placed.
-Hooks.on("postPf2eSummon", async (tokenDoc: any, summonerItem: any, summonerActor: any) => {
-    if (!isReady) return;
-    if (!SummonManager.isEnabled()) return;
-    await SummonManager.handlePostSummon(tokenDoc, summonerItem, summonerActor);
+    TokenHudManager.handleRenderTokenHUD(hud, html);
 });
 
 // PF2e Summons Assistant sets its summoner flag and embedded items after postPf2eSummon/createToken,
@@ -373,28 +319,94 @@ Hooks.on("updateActor", async (actor: any, updateData: any) => {
     }
 });
 
-// Re-render combat tracker when a summoned minion token is created or deleted on the scene
-Hooks.on("createToken", (tokenDoc: any) => {
+// Chat card changed (like Heal selecting a cost or visibility)
+Hooks.on("updateChatMessage", (message: ChatMessagePF2e, updateData: any) => {
     if (!isReady) return;
-    if (SummonManager.isEnabled() && SummonManager.isEligibleSummonedMinionActor(tokenDoc?.actor, tokenDoc)) {
-        (ui as any).combat?.render?.();
+    const combat = game.combat;
+    if (!combat?.active) return;
+
+    let cId = findCombatantByMessage(combat, message)?.id;
+
+    if (!cId) {
+        const origin = (message as any).getFlag(SCOPE, "damageOrigin") as { originMsgId: string, combatantId: string } | undefined;
+        if (origin?.combatantId) {
+            cId = origin.combatantId;
+        }
+    }
+
+    if (!cId) return;
+
+    if (updateData.flags?.pf2e || updateData.whisper) {
+        if (isCurrentUserActiveGM()) {
+            enqueueAction(cId, async () => await ChatManager.handleChatPayload(message));
+        }
+    }
+
+    // Check for any visibility-related changes
+    const visibilityChanged =
+        updateData.whisper !== undefined ||
+        updateData.blind !== undefined ||
+        "flags" in updateData; // Catching system-specific visibility flags if any
+
+    if (visibilityChanged) {
+        if (combat) {
+            // Trigger a re-render. 
+            // renderPip will now see the new message.visible status 
+            // and swap between the real label and "Secret Action".
+            (ui as any).combat.render();
+        }
     }
 });
 
-// Drop captured movement state for tokens that leave the scene. The MovementHistoryService keeps
-// per-token Maps (_capturedHistory, _historyLengths, _lastCoords, _lastInteractionDistance)
-// that are never otherwise pruned for deleted tokens, so without this hook those Maps grow
-// across long campaigns as tokens come and go.
-Hooks.on("deleteToken", (tokenDoc: any) => {
-    if (tokenDoc?.id) MovementHistoryService.resetCapturedHistory(tokenDoc.id);
-    if (isReady && SummonManager.isEnabled() && (game as any).combat?.active) {
-        (ui as any).combat?.render?.();
+Hooks.on("updateCombat", async (combat: EncounterPF2e, updateData: any, options: any, userId: string) => {
+    if (!isReady) return;
+    const g = game as unknown as Game;
+
+    if (!isCurrentUserActiveGM()) return;
+
+    const isTurnChange = "turn" in updateData || "round" in updateData;
+    if (!isTurnChange || !combat.started) return;
+
+    const prev = combat.previous;
+    const curr = { round: combat.round, turn: combat.turn ?? 0 };
+    const isForward = !prev || !prev.round || (curr.round > prev.round) || (curr.round === prev.round && curr.turn > (prev.turn ?? -1));
+
+    if (isForward) {
+        if (prev?.combatantId) {
+            const previousCombatant = findCombatantById(combat, prev.combatantId);
+            if (previousCombatant) await ActionManager.handleEndOfTurn(previousCombatant);
+        }
+
+        const currentCombatant = combat.combatant as unknown as CombatantPF2e;
+        if (currentCombatant) await ActionManager.handleStartOfTurn(currentCombatant);
     }
 });
 
-
-// Item (Condition/Feat/Spell) Hooks
-Hooks.on("createItem", (item: any) => ItemManager.handleCreateItem(item));
 Hooks.on("updateItem", (item: any, update: any) => ItemManager.handleUpdateItem(item, update));
-Hooks.on("deleteItem", (item: any) => ItemManager.handleDeleteItem(item));
+
+Hooks.on("updateToken", (tokenDoc: any, update: any, options: any, userId: string) => {
+    if (!isReady) return;
+
+    // If a tracked summon's flags or name/texture updated, re-render the combat tracker so its pips update
+    if (SummonManager.isEnabled() && (update.flags?.[SCOPE] || update.name || update.hidden !== undefined)) {
+        if ((game as any).combat?.active) {
+            (ui as any).combat?.render?.();
+        }
+    }
+
+    if (game.user?.id !== userId) return;
+    if (!("x" in update || "y" in update || update.movementAction)) return;
+
+    let combatant: any = tokenDoc.combatant;
+    if (SummonManager.isEnabled()) {
+        const minionCombatant = SummonManager.resolveMinionCombatant(game.combat, tokenDoc.id, tokenDoc.actor?.id);
+        if (minionCombatant) {
+            combatant = minionCombatant;
+        }
+    }
+    if (!combatant?.id) return;
+
+    enqueueAction(combatant.id, async () => await MovementManager.handleTokenUpdate(tokenDoc, update, options));
+});
+
 

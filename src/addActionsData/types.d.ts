@@ -12,5 +12,6 @@ export interface ActionSlot {
     isBase: boolean;
     type: 'action' | 'reaction';
     definition?: ExtraSlotDefinition;
+    restrictionLabel?: string;
     spentBy?: ActionLogEntry; // Null if unused
 }

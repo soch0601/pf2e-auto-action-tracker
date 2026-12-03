@@ -1,9 +1,10 @@
 import { SCOPE } from "../globals.ts";
 import type { ActorPF2e } from "module-helpers";
 import { MINION_ID_PREFIX } from "./summonCompat.ts";
+import { isAnimalCompanionActor, isMatureAnimalCompanion } from "./animalCompanionCompat.ts";
 
 /**
- * Virtual Combatant adapter for a summoned minion token.
+ * Virtual Combatant adapter for a summoned minion or animal companion token.
  * Stores all action tracker flags on the controller's Combatant document under:
  *   `controllerCombatant.flags[SCOPE].minions[tokenId]`
  * so that updating a minion's action log never pollutes Foundry's `canvas.tokens.undoHistory` (Ctrl+Z) stack
@@ -17,6 +18,14 @@ export class VirtualMinionCombatant {
     constructor(tokenDocOrPlaceable: any, controllerCombatant: any) {
         this.tokenDoc = tokenDocOrPlaceable?.document ?? tokenDocOrPlaceable;
         this.controllerCombatant = controllerCombatant;
+    }
+
+    get isAnimalCompanion(): boolean {
+        return isAnimalCompanionActor(this.actor, this.tokenDoc);
+    }
+
+    get isMatureCompanion(): boolean {
+        return this.isAnimalCompanion && isMatureAnimalCompanion(this.actor);
     }
 
     private getMinionFlagStore(): Record<string, any> {
@@ -55,7 +64,7 @@ export class VirtualMinionCombatant {
     }
 
     get name(): string {
-        return this.tokenDoc.name || this.tokenDoc.actor?.name || "Summoned Minion";
+        return this.tokenDoc.name || this.tokenDoc.actor?.name || (this.isAnimalCompanion ? "Animal Companion" : "Summoned Minion");
     }
 
     get img(): string {

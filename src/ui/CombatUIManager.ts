@@ -38,11 +38,20 @@ export class CombatUIManager {
         const actor: ActorPF2e = c.actor;
         if (!actor) return;
 
-        // If Summons Tracking is active and this top-level combatant in game.combat is actually a summoned minion
+        // Hide tracker row if this token was explicitly excluded from the current combat via Token HUD
+        if (!c.isVirtualMinion && SummonManager.isTokenExcludedFromCombat(c.token)) {
+            const mount = resolveTrackerMount(html, c.id);
+            if (mount?.row) {
+                mount.row.style.display = "none";
+            }
+            return;
+        }
+
+        // If Summons/Companions Tracking is active and this top-level combatant in game.combat is actually a minion/companion
         // belonging to another combatant in the encounter, hide its duplicate top-level row so it only displays
         // indented beneath its controller.
-        if (SummonManager.isEnabled() && !c.isVirtualMinion && SummonManager.isEligibleSummonedMinionActor(actor)) {
-            const controller = SummonManager.findControllerCombatant((globalThis as any).game?.combat, actor);
+        if (SummonManager.isEnabled() && !c.isVirtualMinion && SummonManager.isEligibleMinionActor(actor, c.token)) {
+            const controller = SummonManager.findControllerCombatant((globalThis as any).game?.combat, actor, c.token);
             if (controller && controller.id !== c.id) {
                 const mount = resolveTrackerMount(html, c.id);
                 if (mount?.row) {

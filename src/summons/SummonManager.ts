@@ -9,17 +9,58 @@ import {
     isEligibleSummonedMinionActor,
     isSummonsTrackingEnabled
 } from "./summonCompat.ts";
+import {
+    isAnimalCompanionsTrackingEnabled,
+    isEligibleAnimalCompanionActor
+} from "./animalCompanionCompat.ts";
+import type { ICompanionHandler } from "./ICompanionHandler.ts";
+import { SummonedMinionHandler } from "./handlers/SummonedMinionHandler.ts";
+import { AnimalCompanionHandler } from "./handlers/AnimalCompanionHandler.ts";
 import { VirtualMinionCombatant } from "./VirtualMinionCombatant.ts";
 import { MovementHistoryService } from "../MovementHistoryService.ts";
 
 export class SummonManager {
     private static readonly virtualCache = new Map<string, VirtualMinionCombatant>();
+    private static readonly handlers: ICompanionHandler[] = [
+        new SummonedMinionHandler(),
+        new AnimalCompanionHandler()
+    ];
 
     /**
-     * Central check for whether PF2e Summons Assistant minion tracking is active.
+     * Returns the enabled handler matching the given actor/token, if any.
+     */
+    static getHandlerForActor(actor: any, tokenDoc?: any): ICompanionHandler | undefined {
+        if (!actor) return undefined;
+        return this.handlers.find(h => h.isEnabled() && h.matchesActor(actor, tokenDoc));
+    }
+
+    /**
+     * Returns the enabled handler matching the given combatant, if any.
+     */
+    static getHandlerForCombatant(combatant: any): ICompanionHandler | undefined {
+        if (!combatant) return undefined;
+        return this.getHandlerForActor(combatant.actor ?? combatant, combatant.tokenDoc ?? combatant.token);
+    }
+
+    /**
+     * Checks if PF2e Summons Assistant minion tracking is active.
+     */
+    static isSummonsEnabled(): boolean {
+        return isSummonsTrackingEnabled();
+    }
+
+    /**
+     * Checks if Animal Companions tracking is active.
+     */
+    static isAnimalCompanionsEnabled(): boolean {
+        return isAnimalCompanionsTrackingEnabled();
+    }
+
+    /**
+     * Central check for whether any companion/minion handler is active.
      */
     static isEnabled(): boolean {
-        return isSummonsTrackingEnabled();
+        return this.handlers.some(h => h.isEnabled());
     }
 
     /**
@@ -34,6 +75,33 @@ export class SummonManager {
      */
     static isEligibleSummonedMinionActor(actor: any, tokenDoc?: any): boolean {
         return isEligibleSummonedMinionActor(actor, tokenDoc);
+    }
+
+    /**
+     * Checks if an actor is an eligible Animal Companion.
+     */
+    static isEligibleAnimalCompanionActor(actor: any, tokenDoc?: any): boolean {
+        return isEligibleAnimalCompanionActor(actor, tokenDoc);
+    }
+
+    /**
+     * Checks if an actor is an eligible tracked minion/companion for any active handler.
+     */
+    static isEligibleMinionActor(actor: any, tokenDoc?: any): boolean {
+        return Boolean(this.getHandlerForActor(actor, tokenDoc));
+    }
+
+    /**
+     * Checks if a token has been excluded from the current combat via the Token HUD toggle.
+     */
+    static isTokenExcludedFromCombat(tokenDoc: any, combat?: any): boolean {
+        if (!tokenDoc) return false;
+        const activeCombat = combat ?? (globalThis as any).game?.combat;
+        if (!activeCombat?.id) return false;
+        const excludedCombatId =
+            tokenDoc.getFlag?.(SCOPE, "excludedCombatId") ??
+            tokenDoc.flags?.[SCOPE]?.excludedCombatId;
+        return Boolean(excludedCombatId && excludedCombatId === activeCombat.id);
     }
 
     /**
@@ -75,7 +143,7 @@ export class SummonManager {
     }
 
     /**
-     * Wraps a minion TokenDocument in a VirtualMinionCombatant (or returns cached instance).
+     * Wraps a minion/companion TokenDocument in a VirtualMinionCombatant (or returns cached instance).
      */
     static getOrCreateVirtualCombatant(tokenDoc: any, controllerCombatant: any): VirtualMinionCombatant {
         const existing = this.virtualCache.get(tokenDoc.id);
@@ -88,19 +156,23 @@ export class SummonManager {
     }
 
     /**
-     * Finds all active summoned minions on the scene belonging to a controller combatant.
+     * Finds all active minions/companions on the scene belonging to a controller combatant
+     * (excluding any tokens explicitly excluded from the current combat).
      */
     static getSummonedMinionsForCombatant(controllerCombatant: any, combat?: any): VirtualMinionCombatant[] {
         if (!this.isEnabled() || !controllerCombatant) return [];
         // Don't nest minions under another minion
         if (this.isMinion(controllerCombatant)) return [];
 
-        const tokenDocs = this.getSceneTokenDocs(combat);
+        const activeCombat = combat ?? (globalThis as any).game?.combat;
+        const tokenDocs = this.getSceneTokenDocs(activeCombat);
         const minions: VirtualMinionCombatant[] = [];
 
         for (const tokenDoc of tokenDocs) {
+            if (this.isTokenExcludedFromCombat(tokenDoc, activeCombat)) continue;
             const actor = tokenDoc.actor;
-            if (this.isActorSummonedByCombatant(actor, controllerCombatant, tokenDoc)) {
+            const handler = this.getHandlerForActor(actor, tokenDoc);
+            if (handler?.isControlledBy(actor, controllerCombatant, activeCombat, tokenDoc)) {
                 minions.push(this.getOrCreateVirtualCombatant(tokenDoc, controllerCombatant));
             }
         }
@@ -138,14 +210,12 @@ export class SummonManager {
     }
 
     /**
-     * Finds the controller combatant in the given combat for a summoned minion actor or token.
+     * Finds the controller combatant in the given combat for a summoned minion or animal companion actor/token.
      */
     static findControllerCombatant(combat: any, minionActor: any, tokenDoc?: any): any {
-        if (!this.isEnabled() || !combat || !this.isEligibleSummonedMinionActor(minionActor, tokenDoc)) {
-            return undefined;
-        }
-        const combatants = getCombatants(combat);
-        return combatants.find((c: any) => !this.isMinion(c) && this.isActorSummonedByCombatant(minionActor, c, tokenDoc));
+        if (!this.isEnabled() || !combat) return undefined;
+        const handler = this.getHandlerForActor(minionActor, tokenDoc);
+        return handler?.findController(minionActor, combat, tokenDoc);
     }
 
     /**
@@ -160,6 +230,7 @@ export class SummonManager {
 
         const tokenDocs = this.getSceneTokenDocs(combat);
         for (const tokenDoc of tokenDocs) {
+            if (this.isTokenExcludedFromCombat(tokenDoc, combat)) continue;
             const matchesToken = rawTokenId && tokenDoc.id === rawTokenId;
             const matchesActor = !rawTokenId && actorId && (tokenDoc.actor?.id === actorId || tokenDoc.actorId === actorId);
 
@@ -174,12 +245,12 @@ export class SummonManager {
     }
 
     /**
-     * Checks if a combatant (virtual or real) is a tracked summoned minion.
+     * Checks if a combatant (virtual or real) is a tracked summoned minion or animal companion.
      */
     static isMinion(combatant: any): boolean {
         if (!this.isEnabled() || !combatant) return false;
         if (combatant.isVirtualMinion) return true;
-        return this.isEligibleSummonedMinionActor(combatant.actor);
+        return this.isEligibleMinionActor(combatant.actor);
     }
 
     /**
@@ -204,7 +275,7 @@ export class SummonManager {
         }
 
         const combat = (globalThis as any).game?.combat;
-        if (combat && summonerInfo) {
+        if (combat) {
             const controller = this.findControllerCombatant(combat, actor);
             if (controller?.actor) return controller.actor;
         }
@@ -231,12 +302,20 @@ export class SummonManager {
     }
 
     /**
-     * Returns the number of currently granted actions for a minion (0 when uncommanded, 2 when commanded/sustained).
+     * Returns the default starting actions for a minion/companion at the start of its controller's turn.
+     */
+    static getDefaultActions(minionCombatant: any): number {
+        const handler = this.getHandlerForCombatant(minionCombatant);
+        return handler ? handler.getDefaultActions(minionCombatant) : 0;
+    }
+
+    /**
+     * Returns the number of currently granted actions for a minion.
      */
     static getGrantedActions(minionCombatant: any): number {
         if (!this.isMinion(minionCombatant)) return 3;
         const granted = minionCombatant.getFlag?.(SCOPE, "grantedActions");
-        return typeof granted === "number" ? granted : 0;
+        return typeof granted === "number" ? granted : this.getDefaultActions(minionCombatant);
     }
 
     /**
@@ -255,19 +334,19 @@ export class SummonManager {
         currentLogs = currentLogs.filter(e => !(e.type === "system" && e.msgId === "System"));
         let stunnedDecrement = (minionCombatant.getFlag?.(SCOPE, "stunnedDecrement") as number) || 0;
 
-        if (actionsCount > 0) {
-            if (actor) {
-                stunnedDecrement = await this.applyMinionActionDrains(
-                    minionCombatant,
-                    actor,
-                    actionsCount,
-                    currentLogs
-                );
-            }
-        } else if (actor && stunnedDecrement > 0) {
-            // Revoking granted actions (e.g., controller undid Sustain/Command): restore any decremented Stunned value
+        // Restore any Stunned value previously decremented this turn before recalculating for the new actionsCount
+        if (actor && stunnedDecrement > 0) {
             await this.restoreMinionStunned(actor, stunnedDecrement);
             stunnedDecrement = 0;
+        }
+
+        if (actionsCount > 0 && actor) {
+            stunnedDecrement = await this.applyMinionActionDrains(
+                minionCombatant,
+                actor,
+                actionsCount,
+                currentLogs
+            );
         }
 
         await minionCombatant.update({
@@ -276,6 +355,18 @@ export class SummonManager {
             [`flags.${SCOPE}.grantedByMsgId`]: grantedByMsgId,
             [`flags.${SCOPE}.stunnedDecrement`]: stunnedDecrement
         });
+    }
+
+    /**
+     * Computes turn-start Slowed/Stunned/Paralyzed drains for a minion starting its controller's turn with defaultActions > 0.
+     */
+    static async applyTurnStartDrains(minionCombatant: any, defaultActions: number): Promise<{ logs: any[]; stunnedDecrement: number }> {
+        const logs: any[] = [];
+        if (defaultActions <= 0 || !minionCombatant?.actor) {
+            return { logs, stunnedDecrement: 0 };
+        }
+        const stunnedDecrement = await this.applyMinionActionDrains(minionCombatant, minionCombatant.actor, defaultActions, logs);
+        return { logs, stunnedDecrement };
     }
 
     private static findActorCondition(actor: any, slug: string): any {
@@ -368,14 +459,36 @@ export class SummonManager {
     }
 
     /**
-     * Toggles manual action grant on a minion (0 <-> 2) for free-action sustains (e.g. Cackle, Effortless Concentration)
+     * Returns true if a minion/companion has already been Commanded/Sustained this turn.
+     */
+    static isMinionCommanded(minionCombatant: any): boolean {
+        if (!minionCombatant) return false;
+        const granted = this.getGrantedActions(minionCombatant);
+        const defaultActions = this.getDefaultActions(minionCombatant);
+        const grantedByMsgId = minionCombatant.getFlag?.(SCOPE, "grantedByMsgId");
+        return granted >= 2 || Boolean(grantedByMsgId) || (defaultActions === 0 && granted > 0);
+    }
+
+    /**
+     * Returns true if a minion/companion can currently be Commanded/Sustained to receive 2 actions.
+     */
+    static isEligibleToBeCommanded(minionCombatant: any): boolean {
+        if (!minionCombatant) return false;
+        const isCommanded = this.isMinionCommanded(minionCombatant);
+        const handler = this.getHandlerForCombatant(minionCombatant);
+        return handler ? handler.isEligibleToBeCommanded(minionCombatant, isCommanded) : !isCommanded;
+    }
+
+    /**
+     * Toggles manual action grant on a minion (defaultActions <-> 2) for free-action sustains
      * or manual overrides.
      */
     static async toggleManualGrant(minionCombatant: any): Promise<void> {
         if (!this.isEnabled() || !minionCombatant) return;
-        const current = this.getGrantedActions(minionCombatant);
-        const next = current > 0 ? 0 : 2;
-        await this.grantActionsToMinion(minionCombatant, next, next > 0 ? "manual-grant" : null);
+        const defaultActions = this.getDefaultActions(minionCombatant);
+        const isCommanded = this.isMinionCommanded(minionCombatant);
+        const next = isCommanded ? defaultActions : 2;
+        await this.grantActionsToMinion(minionCombatant, next, isCommanded ? null : "manual-grant");
     }
 
     /**
@@ -498,33 +611,16 @@ export class SummonManager {
     }
 
     private static narrowMinionCandidates(uncommanded: VirtualMinionCombatant[], action: any): VirtualMinionCombatant[] {
-        const sustainItemId = action.sustainItem?.id;
-        const sustainItemName = (action.sustainItem?.name || action.label || "").toLowerCase();
-
         let matched = uncommanded;
-        if (sustainItemId) {
-            const byId = uncommanded.filter(m => m.getFlag(SCOPE, "summonedByItemId") === sustainItemId);
-            if (byId.length > 0) matched = byId;
+        for (const handler of this.handlers) {
+            if (!handler.isEnabled() || !handler.narrowCandidates) continue;
+            matched = handler.narrowCandidates(matched, action);
         }
-
-        if (matched.length > 1 && sustainItemName) {
-            const byName = matched.filter(m => {
-                const itemOriginName = ((m.getFlag(SCOPE, "summonedByItemName") as string) || "").toLowerCase();
-                const matchesOrigin = Boolean(
-                    itemOriginName &&
-                    (sustainItemName === itemOriginName || sustainItemName.includes(itemOriginName) || itemOriginName.includes(sustainItemName))
-                );
-                return matchesOrigin || sustainItemName.includes(m.name.toLowerCase());
-            });
-            // Only narrow by name if it actually distinguishes between candidates (e.g. "Summon Animal (Bear)" vs "Summon Animal (Wolf)")
-            if (byName.length > 0) matched = byName;
-        }
-
         return matched;
     }
 
     /**
-     * Called when a controller logs an action; if it is a Sustain or Command action, grants 2 actions to the appropriate summon.
+     * Called when a controller logs an action; if it is a Sustain or Command action, grants 2 actions to the appropriate summon/companion.
      */
     static async handleControllerActionAdded(controllerCombatant: any, action: any, combat?: any): Promise<void> {
         if (!this.isEnabled() || !isCurrentUserActiveGM()) return;
@@ -532,7 +628,7 @@ export class SummonManager {
         if (!this.isSustainOrCommandAction(action)) return;
 
         const minions = this.getSummonedMinionsForCombatant(controllerCombatant, combat);
-        const uncommanded = minions.filter(m => this.getGrantedActions(m) === 0);
+        const uncommanded = minions.filter(m => this.isEligibleToBeCommanded(m));
         if (uncommanded.length === 0) return;
 
         // 0. If the Sustain Reminder card carried a specific minionTokenId, match that minion token directly!
@@ -543,7 +639,7 @@ export class SummonManager {
             return;
         }
 
-        // 1. Try matching by sustained spell itemId or itemName stored when the minion was summoned
+        // 1. Try matching by handler-specific candidate narrowing (e.g. sustained spell itemId/itemName)
         const matchedCandidates = this.narrowMinionCandidates(uncommanded, action);
 
         // 2. If only 1 candidate matches, grant immediately; otherwise prompt the controller to choose which minion
@@ -551,7 +647,7 @@ export class SummonManager {
             ? matchedCandidates[0]
             : await this.promptSelectMinionToCommand(matchedCandidates, controllerCombatant, action.label || "Sustain");
 
-        if (targetMinion && this.getGrantedActions(targetMinion) === 0) {
+        if (targetMinion && this.isEligibleToBeCommanded(targetMinion)) {
             await this.grantActionsToMinion(targetMinion, 2, action.msgId);
         }
     }
@@ -567,7 +663,23 @@ export class SummonManager {
         for (const minion of minions) {
             const grantedBy = minion.getFlag(SCOPE, "grantedByMsgId");
             if (grantedBy && grantedBy === removedMsgId) {
-                await this.grantActionsToMinion(minion, 0, null);
+                const defaultActions = this.getDefaultActions(minion);
+                await this.grantActionsToMinion(minion, defaultActions, null);
+            }
+        }
+    }
+
+    /**
+     * Runs combat-start initialization for all enabled handlers (e.g., Animal Companion ownership detection).
+     */
+    static runCombatStartCompanionDetection(combat: any): void {
+        if (!this.isEnabled() || !combat) return;
+        const tokenDocs = this.getSceneTokenDocs(combat).filter(
+            tokenDoc => !this.isTokenExcludedFromCombat(tokenDoc, combat)
+        );
+        for (const handler of this.handlers) {
+            if (handler.isEnabled() && handler.onCombatStart) {
+                handler.onCombatStart(combat, tokenDocs);
             }
         }
     }
