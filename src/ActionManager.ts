@@ -153,7 +153,8 @@ export class ActionManager {
             [`flags.${SCOPE}.lastReactionOverspendAlert`]: 0
         });
 
-        // 5. Reset any summoned minions belonging to this combatant (start of turn -> 0 granted actions until Sustained/Commanded)
+        // 5. Reset any summoned minions or animal companions belonging to this combatant
+        //    (0 for summons/young companions; 1 free action for Mature+ animal companions)
         if (SummonManager.isEnabled() && !SummonManager.isMinion(combatant)) {
             const minions = SummonManager.getSummonedMinionsForCombatant(combatant);
             for (const minion of minions) {
@@ -162,13 +163,18 @@ export class ActionManager {
                     MovementHistoryService.resetTurnCoords(minion.tokenId);
                 }
                 const minionQuickened = ActorManager.getQuickenedState(minion as any);
-                await DBManager.updateLogs(minion as any, [], true, undefined, {
+                const defaultActions = SummonManager.getDefaultActions(minion);
+                const { logs: drainLogs, stunnedDecrement } = defaultActions > 0
+                    ? await SummonManager.applyTurnStartDrains(minion, defaultActions)
+                    : { logs: [], stunnedDecrement: 0 };
+
+                await DBManager.updateLogs(minion as any, drainLogs, true, undefined, {
                     [`flags.${SCOPE}.isQuickenedSnapshot`]: minionQuickened,
                     [`flags.${SCOPE}.lastOverspendAlert`]: 0,
                     [`flags.${SCOPE}.lastReactionOverspendAlert`]: 0,
-                    [`flags.${SCOPE}.grantedActions`]: 0,
+                    [`flags.${SCOPE}.grantedActions`]: defaultActions,
                     [`flags.${SCOPE}.grantedByMsgId`]: null,
-                    [`flags.${SCOPE}.stunnedDecrement`]: 0
+                    [`flags.${SCOPE}.stunnedDecrement`]: stunnedDecrement
                 });
             }
         }

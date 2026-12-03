@@ -53,7 +53,8 @@ function findSummonerFromActiveCombat(tokenId: string | undefined): { id?: strin
     const list = Array.isArray(combatants) ? combatants : (combatants.contents ?? Array.from(combatants));
     for (const c of list) {
         const minionEntry = (c.getFlag?.(SCOPE, "minions") ?? c.flags?.[SCOPE]?.minions)?.[tokenId];
-        if (!minionEntry) continue;
+        if (!minionEntry || minionEntry.isAnimalCompanion) continue;
+        if (!minionEntry.summonerActorId && !minionEntry.summonedByItemId && !minionEntry.summonedByItemName) continue;
         const cActorId = minionEntry.summonerActorId ?? c.actorId ?? c.actor?.id;
         if (cActorId) return { id: cActorId, uuid: `Actor.${cActorId}` };
     }

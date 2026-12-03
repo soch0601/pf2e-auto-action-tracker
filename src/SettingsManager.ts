@@ -135,6 +135,15 @@ export class SettingsManager {
             default: false
         });
 
+        settings.register(SCOPE, "enableAnimalCompanionsTracking", {
+            name: "PF2E_ACTION_TRACKER.Settings.EnableAnimalCompanionsTracking.Name",
+            hint: getHint("EnableAnimalCompanionsTracking", "PF2E_ACTION_TRACKER.Settings.EnableAnimalCompanionsTracking.Hint"),
+            scope: "world",
+            config: true,
+            type: Boolean,
+            default: false
+        });
+
         settings.register(SCOPE, "headerAdvanced", {
             name: "PF2E_ACTION_TRACKER.Settings.Header.Advanced",
             scope: "world",
@@ -177,6 +186,23 @@ export class SettingsManager {
         const settings = (game as any)?.settings;
         if (!settings?.settings?.has?.(`${SCOPE}.enableSummonsTracking`)) return false;
         return Boolean(settings.get(SCOPE, "enableSummonsTracking"));
+    }
+
+    /**
+     * Checks if PF2e Companion Compendia module is installed and active
+     */
+    static isCompanionCompendiaActive(): boolean {
+        return Boolean((game as any)?.modules?.get?.("pf2e-animal-companions")?.active);
+    }
+
+    /**
+     * Checks if Animal Companions Tracking is both enabled in settings AND PF2e Companion Compendia is active.
+     */
+    static isAnimalCompanionsTrackingEnabled(): boolean {
+        if (!this.isCompanionCompendiaActive()) return false;
+        const settings = (game as any)?.settings;
+        if (!settings?.settings?.has?.(`${SCOPE}.enableAnimalCompanionsTracking`)) return false;
+        return Boolean(settings.get(SCOPE, "enableAnimalCompanionsTracking"));
     }
 
     /**
@@ -238,7 +264,7 @@ export class SettingsManager {
             const updateUndoCleanupState = () => {
                 const isEnhancedEnabled = enhancedUndoInput.prop("checked");
                 const cleanupRow = whisperUndoCleanupInput.closest(".form-group");
-                
+
                 if (isEnhancedEnabled) {
                     whisperUndoCleanupInput.prop("disabled", true);
                     cleanupRow.addClass("action-tracker-disabled-row");
@@ -284,25 +310,40 @@ export class SettingsManager {
             }
         });
 
-        // Disable enableSummonsTracking if PF2e Summons Assistant module is not active
-        const enableSummonsInput = moduleTab.find(`input[name="${SCOPE}.enableSummonsTracking"]`);
-        if (enableSummonsInput.length) {
-            const isSummonsModActive = this.isSummonsAssistantActive();
-            const summonsRow = enableSummonsInput.closest(".form-group");
-            if (!isSummonsModActive) {
-                enableSummonsInput.prop("checked", false);
-                enableSummonsInput.prop("disabled", true);
-                summonsRow.addClass("action-tracker-disabled-row");
-                summonsRow.css({
-                    "opacity": "0.5",
-                    "pointer-events": "none"
-                });
-                const $notes = summonsRow.find(".notes, .hint");
-                const disabledKey = "PF2E_ACTION_TRACKER.Settings.EnableSummonsTracking.DisabledHint";
-                if ($notes.length && (game as any).i18n?.has?.(disabledKey)) {
-                    $notes.text((game as any).i18n.localize(disabledKey));
-                }
-            }
+        this.applyDependentModuleRowState(
+            moduleTab,
+            "enableSummonsTracking",
+            this.isSummonsAssistantActive(),
+            "PF2E_ACTION_TRACKER.Settings.EnableSummonsTracking.DisabledHint"
+        );
+        this.applyDependentModuleRowState(
+            moduleTab,
+            "enableAnimalCompanionsTracking",
+            this.isCompanionCompendiaActive(),
+            "PF2E_ACTION_TRACKER.Settings.EnableAnimalCompanionsTracking.DisabledHint"
+        );
+    }
+
+    private static applyDependentModuleRowState(
+        moduleTab: any,
+        settingKey: string,
+        isModActive: boolean,
+        disabledKey: string
+    ): void {
+        const input = moduleTab.find(`input[name="${SCOPE}.${settingKey}"]`);
+        if (!input.length || isModActive) return;
+
+        const row = input.closest(".form-group");
+        input.prop("checked", false);
+        input.prop("disabled", true);
+        row.addClass("action-tracker-disabled-row");
+        row.css({
+            "opacity": "0.5",
+            "pointer-events": "none"
+        });
+        const $notes = row.find(".notes, .hint");
+        if ($notes.length && (game as any).i18n?.has?.(disabledKey)) {
+            $notes.text((game as any).i18n.localize(disabledKey));
         }
     }
 

@@ -42,6 +42,18 @@
         "reason": "Used for cross-client communication between players and the GM."
       }
     ],
+    "recommends": [
+      {
+        "id": "pf2e-animal-companions",
+        "type": "module",
+        "reason": "Provides Animal Companion classes, ancestries, and progression feats used for companion and maturity detection.  Required if companion tracking enabled."
+      },
+      {
+        "id": "pf2e-summons-assistant",
+        "type": "module",
+        "reason": "Provides summoned creature tracking and summoner ownership flags used for summon detection.  Required if summons tracking enabled."
+      }
+    ],
     "systems": [
       {
         "id": "pf2e",

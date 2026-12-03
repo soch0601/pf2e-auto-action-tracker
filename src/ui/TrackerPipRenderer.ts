@@ -74,16 +74,16 @@ export class TrackerPipRenderer {
             }
         }
 
-        // Pad uncommanded minions with locked pips so the UI never jumps when commanded
-        if (isMinion && actionSlots.length === 0) {
-            this.padUncommandedMinionPips(pipsToRender, hasQuickenedSnapshot);
+        // Pad uncommanded minions (0 or 1 free action) with locked pips so the UI never jumps when commanded
+        if (isMinion && actionSlots.length < this.MINION_DEFAULT_PIPS) {
+            this.padUncommandedMinionPips(pipsToRender, actionSlots.length === 0 && hasQuickenedSnapshot);
         }
 
         return pipsToRender;
     }
 
-    private static padUncommandedMinionPips(pipsToRender: PipRenderModel[], hasQuickenedSnapshot: boolean): void {
-        if (hasQuickenedSnapshot) {
+    private static padUncommandedMinionPips(pipsToRender: PipRenderModel[], addLockedQuickened: boolean): void {
+        if (addLockedQuickened) {
             pipsToRender.unshift({
                 entry: null,
                 isGold: true,
@@ -197,6 +197,8 @@ export class TrackerPipRenderer {
         let tooltip = "Available Action";
         if (pip.slot?.definition) {
             tooltip = `Available Action (${pip.slot.definition.name})`;
+        } else if (pip.slot?.restrictionLabel) {
+            tooltip = `Available Action (${pip.slot.restrictionLabel})`;
         } else if (pip.isGold) {
             tooltip = "Available Bonus Action";
         }
@@ -266,12 +268,19 @@ export class TrackerPipRenderer {
         const c = combatant as any;
 
         if (SummonManager.isMinion(combatant)) {
-            const granted = SummonManager.getGrantedActions(combatant);
+            const isCommanded = SummonManager.isMinionCommanded(combatant);
+            const defaultActions = SummonManager.getDefaultActions(combatant);
             const grantBtn = document.createElement("span");
-            grantBtn.className = `action-icon grant-button tracker-tooltip ${granted > 0 ? 'granted' : ''}`;
-            grantBtn.dataset.tooltip = granted > 0
-                ? "Minion Commanded (2 Actions) — Click to revoke"
-                : "Grant 2 Minion Actions (Command / Free Sustain)";
+            grantBtn.className = `action-icon grant-button tracker-tooltip ${isCommanded ? 'granted' : ''}`;
+            if (isCommanded) {
+                grantBtn.dataset.tooltip = defaultActions === 1
+                    ? "Companion Commanded (2 Actions) — Click to revoke to 1"
+                    : "Minion Commanded (2 Actions) — Click to revoke";
+            } else {
+                grantBtn.dataset.tooltip = defaultActions === 1
+                    ? "Mature Companion (1 Free Action) — Click to Command (2 Actions)"
+                    : "Grant 2 Minion Actions (Command / Free Sustain)";
+            }
             grantBtn.dataset.combatantId = c.id;
             grantBtn.innerHTML = '<i class="fas fa-bolt"></i>';
             actionLine.appendChild(grantBtn);

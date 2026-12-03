@@ -151,8 +151,16 @@ export class ActorManager {
         // 1. Generate Base Slots
         if (type === 'action') {
             const maxBase = isMinion ? SummonManager.getGrantedActions(combatant) : 3;
+            const isUncommandedMature =
+                isMinion &&
+                SummonManager.getDefaultActions(combatant) === 1 &&
+                !SummonManager.isMinionCommanded(combatant);
             for (let i = 0; i < maxBase; i++) {
-                slots.push({ isBase: true, type: 'action' });
+                slots.push(
+                    isUncommandedMature
+                        ? { isBase: true, type: 'action', restrictionLabel: 'Stride or Strike' }
+                        : { isBase: true, type: 'action' }
+                );
             }
             // An uncommanded minion (0 base actions) cannot use Quickened or extra actions until commanded
             if (isMinion && maxBase === 0) {
@@ -210,6 +218,12 @@ export class ActorManager {
         const slots = this.getSlots(combatant, type);
         const overspent: ActionLogEntry[] = [];
 
+        const isUncommandedMatureCompanion =
+            type === 'action' &&
+            SummonManager.isMinion(combatant) &&
+            SummonManager.getDefaultActions(combatant) === 1 &&
+            !SummonManager.isMinionCommanded(combatant);
+
         // Filter logs by type (System drains also consume action slots)
         const typeLogs = logs.filter(l => l.type === type || (type === 'action' && l.type === 'system'));
         for (const logEntry of typeLogs) {
@@ -220,7 +234,14 @@ export class ActorManager {
             while (costRemaining > 0) {
                 const slotIndex = slots.findIndex(s => {
                     if (s.spentBy) return false;
-                    if (s.isBase) return true;
+                    if (s.isBase) {
+                        if (isUncommandedMatureCompanion) {
+                            if (logEntry.type === 'system' || logEntry.msgId === 'System') return true;
+                            const slug = logEntry.slug?.toLowerCase() || "";
+                            return Boolean(logEntry.isQuickenedEligible || slug === 'stride' || slug === 'strike');
+                        }
+                        return true;
+                    }
                     if (logEntry.type === 'system' || logEntry.msgId === 'System') return true;
 
                     const slug = logEntry.slug?.toLowerCase() || "";

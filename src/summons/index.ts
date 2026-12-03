@@ -1,5 +1,8 @@
 export { SummonManager } from "./SummonManager.ts";
 export { VirtualMinionCombatant } from "./VirtualMinionCombatant.ts";
+export type { ICompanionHandler } from "./ICompanionHandler.ts";
+export { SummonedMinionHandler } from "./handlers/SummonedMinionHandler.ts";
+export { AnimalCompanionHandler } from "./handlers/AnimalCompanionHandler.ts";
 export {
     SUMMONS_ASSISTANT_ID,
     MINION_ID_PREFIX,
@@ -9,3 +12,12 @@ export {
     isEligibleSummonedMinionActor,
     isActorSummonedByCombatant
 } from "./summonCompat.ts";
+export {
+    isAnimalCompanionsTrackingEnabled,
+    isAnimalCompanionActor,
+    isEligibleAnimalCompanionActor,
+    isMatureAnimalCompanion,
+    detectOwner,
+    isAnimalCompanionControlledByCombatant,
+    clearOwnerWarningCache
+} from "./animalCompanionCompat.ts";
