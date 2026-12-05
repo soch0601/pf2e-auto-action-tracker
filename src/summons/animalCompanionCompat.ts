@@ -118,7 +118,8 @@ function getAllUsers(): any[] {
  */
 export function detectOwner(
     actor: any,
-    combat?: any
+    combat?: any,
+    options?: { preferSummoner?: boolean }
 ): { user: any; controllerCombatant: any } | undefined {
     if (!actor) return undefined;
     const activeCombat = combat ?? (globalThis as any).game?.combat;
@@ -188,12 +189,19 @@ export function detectOwner(
     const matchingControllers = combatants.filter((c: any) => {
         const cActor = c?.actor;
         if (!cActor || cActor.id === actor.id) return false;
-        if (isAnimalCompanionActor(cActor) || isEligibleSummonedMinionActor(cActor)) return false;
+        if (isEidolonActor(cActor) || isAnimalCompanionActor(cActor) || isEligibleSummonedMinionActor(cActor)) return false;
         return getEffectiveOwnership(cActor.ownership, ownerUser.id) >= OWNER_LEVEL;
     });
 
     if (matchingControllers.length === 1) {
         return { user: ownerUser, controllerCombatant: matchingControllers[0] };
+    }
+
+    if (matchingControllers.length > 1 && options?.preferSummoner) {
+        const summoners = matchingControllers.filter((c: any) => c?.actor?.class?.slug === "summoner");
+        if (summoners.length === 1) {
+            return { user: ownerUser, controllerCombatant: summoners[0] };
+        }
     }
 
     if (matchingControllers.length > 1) {

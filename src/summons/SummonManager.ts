@@ -13,9 +13,14 @@ import {
     isAnimalCompanionsTrackingEnabled,
     isEligibleAnimalCompanionActor
 } from "./animalCompanionCompat.ts";
+import {
+    isEidolonTrackingEnabled,
+    isEligibleEidolonActor
+} from "./eidolonCompat.ts";
 import type { ICompanionHandler } from "./ICompanionHandler.ts";
 import { SummonedMinionHandler } from "./handlers/SummonedMinionHandler.ts";
 import { AnimalCompanionHandler } from "./handlers/AnimalCompanionHandler.ts";
+import { EidolonHandler } from "./handlers/EidolonHandler.ts";
 import { VirtualMinionCombatant } from "./VirtualMinionCombatant.ts";
 import { MovementHistoryService } from "../MovementHistoryService.ts";
 
@@ -23,7 +28,8 @@ export class SummonManager {
     private static readonly virtualCache = new Map<string, VirtualMinionCombatant>();
     private static readonly handlers: ICompanionHandler[] = [
         new SummonedMinionHandler(),
-        new AnimalCompanionHandler()
+        new AnimalCompanionHandler(),
+        new EidolonHandler()
     ];
 
     /**
@@ -43,6 +49,13 @@ export class SummonManager {
     }
 
     /**
+     * Returns true if the given combatant's handler routes actions/reactions into its controller's shared pool (e.g. Eidolon).
+     */
+    static sharesControllerPool(combatant: any): boolean {
+        return Boolean(this.getHandlerForCombatant(combatant)?.sharesControllerPool);
+    }
+
+    /**
      * Checks if PF2e Summons Assistant minion tracking is active.
      */
     static isSummonsEnabled(): boolean {
@@ -57,6 +70,13 @@ export class SummonManager {
     }
 
     /**
+     * Checks if Eidolon tracking is active.
+     */
+    static isEidolonEnabled(): boolean {
+        return isEidolonTrackingEnabled();
+    }
+
+    /**
      * Central check for whether any companion/minion handler is active.
      */
     static isEnabled(): boolean {
@@ -64,10 +84,17 @@ export class SummonManager {
     }
 
     /**
-     * Checks if an actor is an Eidolon (TODO: Not tested).
+     * Checks if an actor is an Eidolon.
      */
     static isEidolonActor(actor: any): boolean {
         return isEidolonActor(actor);
+    }
+
+    /**
+     * Checks if an actor is an eligible Eidolon.
+     */
+    static isEligibleEidolonActor(actor: any, tokenDoc?: any): boolean {
+        return isEligibleEidolonActor(actor, tokenDoc);
     }
 
     /**

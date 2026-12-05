@@ -12,14 +12,28 @@ export function isSummonsTrackingEnabled(): boolean {
 }
 
 /**
- * Checks if an actor is an Eidolon (anticipated - not chandled yet).
+ * Checks if an actor is an Eidolon.
  */
 export function isEidolonActor(actor: any): boolean {
     if (!actor) return false;
+    if (actor.class?.slug === "summoner") return false;
+
     const traits: string[] = actor.system?.traits?.value ?? [];
-    if (traits.includes("eidolon")) return true;
-    if (actor.class?.slug === "eidolon") return true;
-    return false;
+    if (Array.isArray(traits) && traits.includes("eidolon")) return true;
+    if (actor.class?.slug === "eidolon" || actor.ancestry?.slug === "eidolon") return true;
+
+    const itemsRaw = actor.items;
+    const items: any[] = Array.isArray(itemsRaw)
+        ? itemsRaw
+        : (itemsRaw?.contents ?? (typeof itemsRaw?.values === "function" ? Array.from(itemsRaw.values()) : []));
+
+    return items.some((item: any) => {
+        if (!item) return false;
+        const type = item.type;
+        if (type && type !== "class" && type !== "feat" && type !== "feature" && type !== "ancestry") return false;
+        const slug = (item.slug || item.system?.slug || "").toLowerCase();
+        return slug === "eidolon";
+    });
 }
 
 /**

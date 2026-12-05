@@ -238,6 +238,13 @@ export class TrackerPipRenderer {
         }, { capture: true });
     }
 
+    private static formatUsedLabel(entry: ActionLogEntry): string {
+        if (entry.label.startsWith("Eidolon: ")) {
+            return `Eidolon Used: ${entry.label.slice("Eidolon: ".length)}`;
+        }
+        return `Used: ${entry.label}`;
+    }
+
     private static configureVisiblePip(
         span: HTMLElement,
         pip: PipRenderModel,
@@ -249,7 +256,7 @@ export class TrackerPipRenderer {
         else if (pip.isGold) suffix = ` (Bonus Action)`;
 
         const fbInfo = getForceBarrageInfo(entry, flattenedLog);
-        const fullTooltip = `Used: ${entry.label}${suffix}${pip.isOver ? ' (Overspent)' : ''}${fbInfo ? ` - ${fbInfo}` : ''}`;
+        const fullTooltip = `${this.formatUsedLabel(entry)}${suffix}${pip.isOver ? ' (Overspent)' : ''}${fbInfo ? ` - ${fbInfo}` : ''}`;
         span.dataset.tooltip = fullTooltip.replace(/\n/g, "<br>");
 
         if (entry.type === "system" || entry.msgId === "System") {
@@ -342,7 +349,7 @@ export class TrackerPipRenderer {
             if (entry) {
                 let suffix = '';
                 if (slot.definition) suffix = ` (${slot.definition.name})`;
-                tooltip = `Used: ${entry.label}${suffix}`;
+                tooltip = `${this.formatUsedLabel(entry)}${suffix}`;
             } else if (slot.definition) {
                 tooltip = `Available Reaction (${slot.definition.name})`;
             }

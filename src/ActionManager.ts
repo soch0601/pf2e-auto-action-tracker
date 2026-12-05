@@ -24,12 +24,22 @@ export class ActionManager {
         return getEntryCost(entry, log);
     }
 
+    private static resolvePoolCombatant(combatant: CombatantPF2e): CombatantPF2e {
+        if (SummonManager.isEnabled() && SummonManager.sharesControllerPool(combatant)) {
+            const c = combatant as any;
+            const controller = c.controllerCombatant
+                ?? SummonManager.findControllerCombatant((globalThis as any).game?.combat, c.actor, c.tokenDoc ?? c.token);
+            if (controller) return controller;
+        }
+        return combatant;
+    }
+
     /**
      * READ-ONLY ACCESSORS
      * We return clones to prevent external mutation of the flag data.
      */
     static getActions(combatant: CombatantPF2e): ReadonlyArray<ActionLogEntry> {
-        return Object.freeze(DBManager.getLog(combatant));
+        return Object.freeze(DBManager.getLog(this.resolvePoolCombatant(combatant)));
     }
 
     static getActionById(combatant: CombatantPF2e, msgId: string): ActionLogEntry | undefined {
@@ -40,12 +50,13 @@ export class ActionManager {
      * Link a damage application card to the action that caused it
      */
     public static async linkDamageApplicationToAction(combatant: CombatantPF2e, originMsgId: string, targetUuid: string, cardId: string) {
-        const cId = (combatant as any).id;
+        const targetCombatant = this.resolvePoolCombatant(combatant);
+        const cId = (targetCombatant as any).id;
         const existing = this.writeQueues.get(cId) || Promise.resolve();
 
         const newPromise = existing.then(async () => {
             try {
-                await this._linkDamageApplicationToActionInternal(combatant, originMsgId, targetUuid, cardId);
+                await this._linkDamageApplicationToActionInternal(targetCombatant, originMsgId, targetUuid, cardId);
             } catch (err) {
                 logError("ActionManager | linkDamageApplicationToAction queue error:", err);
             }
@@ -59,7 +70,8 @@ export class ActionManager {
      * Link a spell attack roll to the action that cast or sustained it
      */
     public static async linkSpellAttackToAction(combatant: CombatantPF2e, itemUuid: string | undefined, itemId: string | undefined, originUuid: string | undefined, itemName: string | undefined, msgId: string) {
-        const log = DBManager.getLog(combatant);
+        const targetCombatant = this.resolvePoolCombatant(combatant);
+        const log = DBManager.getLog(targetCombatant);
         // Look backwards to find the most recent spell cast that matches this item
         for (let i = log.length - 1; i >= 0; i--) {
             const entry = log[i];
@@ -70,7 +82,7 @@ export class ActionManager {
                 (entry.label && itemName && (entry.label.includes(itemName) || itemName.includes(entry.label)));
             if (isMatch) {
                 const linkedMessages = [...(entry.linkedMessages || []), { type: 'attack', msgId } as const];
-                await this.editAction(combatant, entry.msgId, { linkedMessages });
+                await this.editAction(targetCombatant, entry.msgId, { linkedMessages });
                 return true;
             }
         }
@@ -78,7 +90,7 @@ export class ActionManager {
     }
 
     static getLastAction(combatant: CombatantPF2e): { entry: ActionLogEntry, isSubAction: boolean, subAction?: ActionLogEntry, actionLabel?: string } | undefined {
-        const logs = DBManager.getLog(combatant);
+        const logs = DBManager.getLog(this.resolvePoolCombatant(combatant));
         if (!logs || logs.length === 0) return undefined;
 
         const lastEntry = logs[logs.length - 1];
@@ -162,6 +174,7 @@ export class ActionManager {
                     MovementHistoryService.broadcastReset(minion.tokenId);
                     MovementHistoryService.resetTurnCoords(minion.tokenId);
                 }
+                if (SummonManager.sharesControllerPool(minion)) continue;
                 const minionQuickened = ActorManager.getQuickenedState(minion as any);
                 const defaultActions = SummonManager.getDefaultActions(minion);
                 const { logs: drainLogs, stunnedDecrement } = defaultActions > 0
@@ -198,6 +211,7 @@ export class ActionManager {
         if (SummonManager.isEnabled() && !SummonManager.isMinion(combatant)) {
             const minions = SummonManager.getSummonedMinionsForCombatant(combatant);
             for (const minion of minions) {
+                if (SummonManager.sharesControllerPool(minion)) continue;
                 const minionLog = this.getActions(minion as any);
                 this.checkUnderSpend(minion as any, minionLog);
             }
@@ -212,7 +226,20 @@ export class ActionManager {
     /**
      * Add a new ActionLogEntry to the action log for the current turn
      */
-    static async addAction(combatant: CombatantPF2e, action: ActionLogEntry) {
+    static async addAction(combatant: CombatantPF2e, action: ActionLogEntry): Promise<void> {
+        const poolTarget = this.resolvePoolCombatant(combatant);
+        if (poolTarget !== combatant) {
+            if (action.type !== 'system') {
+                action = {
+                    ...action,
+                    isEidolon: true,
+                    actorId: action.actorId ?? (combatant as any).actorId ?? (combatant as any).actor?.id,
+                    label: action.label.startsWith("Eidolon: ") ? action.label : `Eidolon: ${action.label}`
+                };
+            }
+            return await this.addAction(poolTarget, action);
+        }
+
         const c = combatant as any;
 
         if (!isCurrentUserActiveGM()) {
@@ -238,6 +265,16 @@ export class ActionManager {
         // 0. Prepare potential new sequence for the incoming action
         const newSequence = ComplexActionEngine.maybeStart(incomingSlug, action.msgId, (combatant as unknown as Combatant).token);
         if (newSequence) {
+            if (Object.values(newSequence.leaves).some(l => l.actorRole)) {
+                const summonerName = c.actor?.name || c.name || "Summoner";
+                const eidolonMinion = SummonManager.isEnabled()
+                    ? SummonManager.getSummonedMinionsForCombatant(combatant).find(m => SummonManager.sharesControllerPool(m))
+                    : undefined;
+                newSequence.actorNames = {
+                    summoner: summonerName,
+                    eidolon: eidolonMinion?.name || "Eidolon"
+                };
+            }
             action.ComplexActionState = newSequence;
             action.label = ComplexActionFormatter.toString(newSequence);
             logInfo(`ActionManager | Started new ComplexActionState for "${incomingSlug}" (parentMessageId: ${action.msgId})`);
@@ -327,7 +364,15 @@ export class ActionManager {
      * Edit an existing ActionLogEntry (or sub-action) in the log.
      * Handles re-evaluation of complex activities if an edit "fixes" a broken sequence.
      */
-    static async editAction(combatant: CombatantPF2e, msgId: string, updates: Partial<ActionLogEntry>) {
+    static async editAction(combatant: CombatantPF2e, msgId: string, updates: Partial<ActionLogEntry>): Promise<void> {
+        const poolTarget = this.resolvePoolCombatant(combatant);
+        if (poolTarget !== combatant) {
+            const prefixedUpdates = (typeof updates.label === 'string' && updates.label && !updates.label.startsWith("Eidolon: "))
+                ? { ...updates, label: `Eidolon: ${updates.label}` }
+                : updates;
+            return await this.editAction(poolTarget, msgId, prefixedUpdates);
+        }
+
         const c = combatant as any;
 
         if (!isCurrentUserActiveGM()) {
@@ -433,11 +478,19 @@ export class ActionManager {
     /**
      * Remove an existing ActionLogEntry from the action log for the current turn
      */
-    static async removeAction(combatant: CombatantPF2e, msgId: string, isRecursive: boolean = false) {
+    static async removeAction(combatant: CombatantPF2e, msgId: string, isRecursive: boolean = false): Promise<void> {
+        const poolTarget = this.resolvePoolCombatant(combatant);
+        if (poolTarget !== combatant) {
+            const eidolonTokenId = (combatant as any).tokenId || (combatant as any).token?.id;
+            if (eidolonTokenId) MovementHistoryService.broadcastReset(eidolonTokenId);
+            return await this.removeAction(poolTarget, msgId, isRecursive);
+        }
+
         const c = combatant as any;
-        // Always reset movement history when an action is removed (Undo)
+        const entry = this.getActionById(combatant, msgId);
+        // Always reset movement history when an action is removed (Undo), but don't reset Summoner's history for an Eidolon action
         const tokenId = c.tokenId || c.token?.id;
-        if (tokenId) MovementHistoryService.broadcastReset(tokenId);
+        if (tokenId && !entry?.isEidolon) MovementHistoryService.broadcastReset(tokenId);
 
         // If this is a player, we must delegate the authoritative removal to the GM
         if (!isCurrentUserActiveGM()) {
@@ -723,7 +776,7 @@ export class ActionManager {
     }
 
     static getFlattenedActions(combatant: CombatantPF2e): ActionLogEntry[] {
-        const log = DBManager.getLog(combatant);
+        const log = DBManager.getLog(this.resolvePoolCombatant(combatant));
         return log.flatMap(entry => {
             if (entry.ComplexActionState) {
                 const children = ComplexActionEngine.getAllChildActions(entry.ComplexActionState);
@@ -736,8 +789,9 @@ export class ActionManager {
     static getCurrentMAP(
         combatant: CombatantPF2e
     ): { attackCount: number, penalty: 0 | 2 | 4 | 5 | 6 | 7 | 8 | 10, profile: "standard" | "agile" } {
-        const isActiveTurn = SummonManager.isActiveTurnForCombatant((game as any).combat, combatant);
-        return getCurrentMapStateFromLog(DBManager.getLog(combatant), isActiveTurn);
+        const target = this.resolvePoolCombatant(combatant);
+        const isActiveTurn = SummonManager.isActiveTurnForCombatant((game as any).combat, target);
+        return getCurrentMapStateFromLog(DBManager.getLog(target), isActiveTurn);
     }
 
 

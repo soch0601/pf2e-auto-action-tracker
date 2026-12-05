@@ -450,26 +450,28 @@ export class CombatUIManager {
         detailsCol.className = "minion-details";
         detailsCol.appendChild(this.buildMinionNameHeaderDom(minion, selectAndPanMinion));
 
-        const mLog = DBManager.getLog(minion as any);
-        const mFlattenedLog = ActionManager.getFlattenedActions(minion as any);
-        const mMAP = ActionManager.getCurrentMAP(minion as any);
-        const mMapDisplay = getMapDisplayState(mMAP);
+        if (!SummonManager.sharesControllerPool(minion)) {
+            const mLog = DBManager.getLog(minion as any);
+            const mFlattenedLog = ActionManager.getFlattenedActions(minion as any);
+            const mMAP = ActionManager.getCurrentMAP(minion as any);
+            const mMapDisplay = getMapDisplayState(mMAP);
 
-        const { container: minionTracker } = this.buildTrackerContainerDom({
-            combatant: minion as any,
-            mode,
-            isCompact,
-            isGM,
-            isOwner,
-            isMinion: true,
-            log: mLog,
-            flattenedLog: mFlattenedLog,
-            mapDisplay: mMapDisplay,
-            hasMapMountTarget: false,
-            renderKey: `minion-render-${minion.id}`
-        });
+            const { container: minionTracker } = this.buildTrackerContainerDom({
+                combatant: minion as any,
+                mode,
+                isCompact,
+                isGM,
+                isOwner,
+                isMinion: true,
+                log: mLog,
+                flattenedLog: mFlattenedLog,
+                mapDisplay: mMapDisplay,
+                hasMapMountTarget: false,
+                renderKey: `minion-render-${minion.id}`
+            });
 
-        detailsCol.appendChild(minionTracker);
+            detailsCol.appendChild(minionTracker);
+        }
         minionRow.appendChild(portraitWrap);
         minionRow.appendChild(detailsCol);
         return minionRow;

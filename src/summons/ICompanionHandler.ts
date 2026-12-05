@@ -6,6 +6,8 @@ import type { VirtualMinionCombatant } from "./VirtualMinionCombatant.ts";
  */
 export interface ICompanionHandler {
     readonly id: string;
+    /** Whether actions/reactions for this companion are routed into the controller's shared pool instead of its own pip rows. */
+    readonly sharesControllerPool?: boolean;
 
     /** Whether tracking for this companion/minion type is currently enabled. */
     isEnabled(): boolean;

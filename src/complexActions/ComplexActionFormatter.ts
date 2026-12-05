@@ -63,7 +63,7 @@ export class ComplexActionFormatter {
             const id = ComplexActionEngine.generateId(...p);
             const leaf = state.leaves[id];
             if (leaf && !leaf.isClosed) {
-                const actionName = ComplexActionFormatter._getActionName(leaf);
+                const actionName = ComplexActionFormatter._getActionName(leaf, state);
                 const isLeafDone = ComplexActionEngine.leafIsSatisfied(leaf);
                 if (isLeafDone) {
                     const remaining = leaf.maxOccurrences - leaf.childActions.length;
@@ -161,7 +161,7 @@ export class ComplexActionFormatter {
             const leaf = state.leaves[id];
             if (!leaf || leaf.isClosed) return [];
 
-            const actionName = ComplexActionFormatter._getActionName(leaf);
+            const actionName = ComplexActionFormatter._getActionName(leaf, state);
             const isLeafDone = ComplexActionEngine.leafIsSatisfied(leaf);
 
             if (isLeafDone) {
@@ -257,22 +257,36 @@ export class ComplexActionFormatter {
         return [];
     }
 
-    private static _getActionName(leaf: LeafState): string {
+    private static _getActionName(leaf: LeafState, state?: ActiveActivityState): string {
         const key = leaf.subtype || leaf.type;
         const i18nKey = `PF2E_ACTION_TRACKER.Actions.${key}`;
 
+        let baseName: string;
         if (typeof game !== 'undefined' && (game as any).i18n && (game as any).i18n.has(i18nKey)) {
-            return (game as any).i18n.localize(i18nKey);
+            baseName = (game as any).i18n.localize(i18nKey);
+        } else {
+            const definition = SPECIAL_ACTIVITIES.find(a => a.slug === key);
+            if (definition) {
+                baseName = definition.name;
+            } else {
+                baseName = key.split(/[-_ ]+/)
+                    .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+                    .join(' ');
+            }
         }
 
-        const definition = SPECIAL_ACTIVITIES.find(a => a.slug === key);
-        if (definition) {
-            return definition.name;
+        if (leaf.actorRole) {
+            const involvedRoles = new Set(
+                Object.values(state?.leaves ?? {}).map(l => l.actorRole).filter(Boolean)
+            );
+            if (involvedRoles.size > 1) {
+                const roleName = state?.actorNames?.[leaf.actorRole]
+                    ?? (leaf.actorRole === 'eidolon' ? 'Eidolon' : 'Summoner');
+                return `${baseName}: ${roleName}`;
+            }
         }
 
-        return key.split(/[-_ ]+/)
-            .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-            .join(' ');
+        return baseName;
     }
 
     private static _joinWithOxford(items: string[], connector: 'or' | 'and'): string {

@@ -34,6 +34,7 @@ export class ComplexActionEngine {
                         id,
                         type: node.properties.type,
                         subtype: node.properties.subtype,
+                        actorRole: node.properties.actorRole,
                         minCost: node.properties.minCost,
                         maxCost: node.properties.maxCost,
                         minOccurrences: node.properties.minOccurrences ?? 1,
@@ -268,6 +269,16 @@ export class ComplexActionEngine {
         // We only care about satisfied leaves
         const satisfiedLeaves = Object.values(state.leaves).filter(leaf => leaf.satisfied);
 
+        const actTogetherLeaves = satisfiedLeaves.filter(leaf => leaf.modifiers?.includes('actTogetherPartner'));
+        if (actTogetherLeaves.length > 0) {
+            const childCosts = actTogetherLeaves.flatMap(leaf =>
+                leaf.childActions.map(child => getEntryCost(child, state.orderedActivityChildActions))
+            );
+            if (childCosts.length > 0) {
+                return Math.max(1, ...childCosts);
+            }
+        }
+
         for (const leaf of satisfiedLeaves) {
             if (typeof leaf.overrideParentCost === 'number') {
                 return leaf.overrideParentCost;
@@ -380,7 +391,7 @@ export class ComplexActionEngine {
                 if (opNode?.value === 'XOR') {
                     this._closeSiblings(nodes, state, path, i);
                 } else {
-                    this._closePredecessors(nodes, state, path, i);
+                    this._closePredecessors(nodes, state, path, i, opNode?.value === 'AND');
                 }
                 return claimResult;
             }
@@ -437,6 +448,13 @@ export class ComplexActionEngine {
 
             if (!leaf || leaf.isClosed) return { claimed: false, delegated: false };
 
+            if (leaf.actorRole) {
+                const incomingRole = incoming.action?.isEidolon ? 'eidolon' : 'summoner';
+                if (leaf.actorRole !== incomingRole) {
+                    return { claimed: false, delegated: false };
+                }
+            }
+
             const canInterrupt = node.properties?.modifiers?.includes('allowInterruption') ?? false;
             const movementMode = leaf.subtype || 'stride';
 
@@ -455,14 +473,14 @@ export class ComplexActionEngine {
             }
 
             // --- STANDARD CLAIM LOGIC ---
-            if (incoming.slug === 'step' || incoming.slug === 'leap' || incoming.slug === 'burrow' || incoming.slug === 'swim' || incoming.slug === 'fly' || incoming.slug === 'climb') {
+            if (leaf.type !== 'any' && (incoming.slug === 'step' || incoming.slug === 'leap' || incoming.slug === 'burrow' || incoming.slug === 'swim' || incoming.slug === 'fly' || incoming.slug === 'climb')) {
                 if (leaf && leaf.subtype !== incoming.slug) {
                     incoming.slug = 'stride';
                 }
             }
 
-            // We check this FIRST to allow measuring and merging segments
-            if (leaf && !leaf.isClosed && (incoming.type === 'move' || (incoming.type === 'skill' && incoming.slug === 'sneak'))) {
+            // We check this FIRST to allow measuring and merging segments (skipped for 'any' wildcard leaves which accept pre-measured moves)
+            if (leaf && !leaf.isClosed && leaf.type !== 'any' && (incoming.type === 'move' || (incoming.type === 'skill' && incoming.slug === 'sneak'))) {
                 const movementMode = incoming.slug === 'sneak' ? 'stride' : (leaf.subtype || 'stride');
                 if (incoming.slug !== 'sneak' && incoming.slug !== movementMode) return { claimed: false, delegated: false };
 
@@ -531,8 +549,10 @@ export class ComplexActionEngine {
                 }
             }
 
-            // Fuzzy Match: Allow 'skill' and 'action' types to be interchangeable 
-            if (leaf.type === 'skill' || leaf.type === 'action') {
+            // Fuzzy Match: Allow 'skill' and 'action' types to be interchangeable, and 'any' to match any type
+            if (leaf.type === 'any') {
+                // Wildcard leaf matches any incoming action type
+            } else if (leaf.type === 'skill' || leaf.type === 'action') {
                 if (incoming.type !== 'skill' && incoming.type !== 'action') {
                     logInfo(`ComplexActionEngine | Leaf [${id}] (${leaf.type}:${leaf.subtype || "*"}) rejected incoming "${incoming.slug}" due to type mismatch (incoming.type="${incoming.type}")`);
                     return { claimed: false, delegated: false };
@@ -548,6 +568,19 @@ export class ComplexActionEngine {
 
             if (subtypeMatch) {
                 const incomingCostValue = typeof incoming.cost === 'function' ? incoming.cost(incoming.action) : (incoming.cost || 1);
+
+                // Act Together RAW: one partner may take a 1-, 2-, or 3-action activity, and the other MUST take a 1-action activity.
+                if (leaf.modifiers?.includes('actTogetherPartner') && incomingCostValue > 1) {
+                    const partnerAlreadyTookMultiAction = Object.values(state.leaves).some(other =>
+                        other.id !== leaf.id &&
+                        other.modifiers?.includes('actTogetherPartner') &&
+                        other.childActions.some(child => getEntryCost(child, state.orderedActivityChildActions) > 1)
+                    );
+                    if (partnerAlreadyTookMultiAction) {
+                        logInfo(`ComplexActionEngine | Leaf [${id}] rejected "${incoming.slug}" (cost ${incomingCostValue}) because Act Together partner already took a >1-action activity.`);
+                        return { claimed: false, delegated: false };
+                    }
+                }
 
                 if (this._actionMeetsCostReqs(leaf, incomingCostValue) && this._actionMeetsOccurrencesReqs(leaf)) {
                     incoming.action.actionModifiers = leaf.modifiers;
@@ -662,13 +695,17 @@ export class ComplexActionEngine {
         nodes: (ActionNode | GroupNode | OperatorNode)[],
         state: ActiveActivityState,
         parentPath: number[],
-        currentIndex: number
+        currentIndex: number,
+        onlyIfSatisfied: boolean = false
     ) {
         for (let j = 0; j < currentIndex; j++) {
             const prevNode = nodes[j];
             if (prevNode.type === 'OPERATOR') continue;
 
             const prevPath = [...parentPath, j];
+            if (onlyIfSatisfied && !this.nodeIsSatisfied(prevNode, state, prevPath)) {
+                continue;
+            }
             this._recursiveClose(prevNode, state, prevPath);
         }
     }
@@ -744,7 +781,7 @@ export class ComplexActionEngine {
                     }
                 }
                 if (highestClaimedIndex > 0) {
-                    this._closePredecessors(nodes, state, path, highestClaimedIndex);
+                    this._closePredecessors(nodes, state, path, highestClaimedIndex, opNode?.value === 'AND');
                 }
             }
         };
