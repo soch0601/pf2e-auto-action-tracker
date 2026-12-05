@@ -213,7 +213,8 @@ export class MovementManager {
         // This takes into account rough terrain and adds appropriate distance as needed
         const { distance } = (canvas.grid as any).measurePath(path);
         const allActions = ActionManager.getFlattenedActions(combatant);
-        const moveActions = allActions.filter(a => MovementManager.isMoveAction(a.msgId));
+        const tokenMovePrefix = `move-${tokenDoc.id}-`;
+        const moveActions = allActions.filter(a => MovementManager.isMoveAction(a.msgId) && a.msgId.startsWith(tokenMovePrefix));
 
         const getDist = (act: ActionLogEntry) => {
             if (act.distance !== undefined) return act.distance;
@@ -235,7 +236,7 @@ export class MovementManager {
 
         const lastResult = ActionManager.getLastAction(combatant);
         let activeMsgId = lastResult?.isSubAction ? lastResult.subAction?.msgId : lastResult?.entry.msgId;
-        const isActiveMove = activeMsgId ? MovementManager.isMoveAction(activeMsgId) : false;
+        const isActiveMove = activeMsgId ? (MovementManager.isMoveAction(activeMsgId) && activeMsgId.startsWith(tokenMovePrefix)) : false;
 
         // If the last action wasn't a move, check if we're in an interruptible complex move
         if (activeMsgId && !isActiveMove) {
@@ -256,10 +257,19 @@ export class MovementManager {
 
         // B. ACTUAL UNDO (Ctrl+Z detected)
         if (isUndo) {
-            if (lastResult && activeMsgId) {
-                await ActionManager.removeAction(combatant, activeMsgId);
+            const isTokenEidolon = SummonManager.sharesControllerPool(combatant);
+            const lastEntry = lastResult?.isSubAction ? lastResult.subAction : lastResult?.entry;
+            const isLastSameActor = lastEntry ? Boolean(lastEntry.isEidolon) === isTokenEidolon : false;
+            const undoTargetId = (isLastSameActor && activeMsgId)
+                ? activeMsgId
+                : moveActions[moveActions.length - 1]?.msgId;
+
+            if (undoTargetId) {
+                await ActionManager.removeAction(combatant, undoTargetId);
                 MovementHistoryService.storeMovement(tokenDoc, coordList);
                 await MovementManager._processNativeMovement(combatant, tokenDoc, coordList);
+            } else {
+                MovementHistoryService.storeMovement(tokenDoc, coordList);
             }
             return;
         }
@@ -335,7 +345,7 @@ export class MovementManager {
 
         const lastResult = ActionManager.getLastAction(combatant);
         const activeMsgId = lastResult?.isSubAction ? lastResult.subAction?.msgId : lastResult?.entry.msgId;
-        const isActiveMove = activeMsgId ? MovementManager.isMoveAction(activeMsgId) : false;
+        const isActiveMove = activeMsgId ? (MovementManager.isMoveAction(activeMsgId) && activeMsgId.startsWith(`move-${tokenId}-`)) : false;
 
         const isDifficult = MovementHistoryService.checkDifficultTerrain(tokenDoc.object, coordList);
         if (lastResult && isActiveMove && activeMsgId && lastPathDist > 0) {
@@ -448,6 +458,8 @@ export class MovementManager {
     }
 
     private static async _performUndo(combatant: CombatantPF2e, actor: any, tokenDoc: any) {
+        const tokenMovePrefix = `move-${tokenDoc.id}-`;
+        const isTokenEidolon = SummonManager.sharesControllerPool(combatant);
         let safety = 0;
         while (safety < 50) {
             const lastResult = ActionManager.getLastAction(combatant);
@@ -455,11 +467,24 @@ export class MovementManager {
                 break;
             }
 
-            const targetId = lastResult.isSubAction ? lastResult.subAction?.msgId : lastResult.entry.msgId;
+            const targetEntry = lastResult.isSubAction ? lastResult.subAction : lastResult.entry;
+            const targetId = targetEntry?.msgId;
             const label = lastResult.isSubAction ? lastResult.actionLabel : lastResult.entry.label;
+            const isSameActor = Boolean(targetEntry?.isEidolon) === isTokenEidolon;
+
+            if (!isSameActor) {
+                // The most recent action in the shared pool belongs to the partner (Summoner vs Eidolon);
+                // only remove this token's own last move without reverting the partner's action.
+                const allActions = ActionManager.getFlattenedActions(combatant);
+                const lastTokenMove = [...allActions].reverse().find(a => MovementManager.isMoveAction(a.msgId) && a.msgId.startsWith(tokenMovePrefix));
+                if (lastTokenMove?.msgId) {
+                    await ActionManager.removeAction(combatant, lastTokenMove.msgId);
+                }
+                break;
+            }
 
             if (targetId) {
-                const wasMove = MovementManager.isMoveAction(targetId);
+                const wasMove = MovementManager.isMoveAction(targetId) && targetId.startsWith(tokenMovePrefix);
                 await ActionManager.removeAction(combatant, targetId);
 
                 if (!wasMove) {

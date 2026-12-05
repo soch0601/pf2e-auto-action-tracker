@@ -2,6 +2,15 @@ import type { SpecialActivity } from './types.d.ts';
 
 export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
     {
+        name: 'Act Together',
+        slug: 'act-together',
+        childActions: [
+            { type: 'ACTION', properties: { type: 'any', actorRole: 'summoner', minCost: 1, maxCost: 3, modifiers: ['actTogetherPartner'] } },
+            { type: 'OPERATOR', value: 'AND' },
+            { type: 'ACTION', properties: { type: 'any', actorRole: 'eidolon', minCost: 1, maxCost: 3, modifiers: ['actTogetherPartner'] } }
+        ]
+    },
+    {
         name: 'Administer First Aid',
         slug: 'administer-first-aid',
         childActions: [

@@ -410,3 +410,52 @@ assert.equal(ComplexActionEngine.getOverrideCost(id1Res.newState), 2);
 assert.equal(ComplexActionEngine.canComplete(id1Res.newState), true);
 
 
+// --- TEST 17: Act Together Formatter with Summoner & Eidolon Actor Names ---
+let actTogetherState = ComplexActionEngine.maybeStart("act-together", "msg-at-parent", null);
+assert.ok(actTogetherState);
+actTogetherState.actorNames = { summoner: "Kael", eidolon: "Astral Guardian" };
+
+assert.equal(
+    ComplexActionFormatter.toString(actTogetherState),
+    "Act Together - Waiting for:\n• Any: Kael\n&nbsp;&nbsp;&nbsp;&nbsp;<small><i>and</i></small>\n• Any: Astral Guardian"
+);
+
+let atRes = ComplexActionEngine.evaluate(
+    actTogetherState,
+    { slug: "electric-arc", action: { msgId: "msg-at-sum", label: "Electric Arc", cost: 2, category: "spell", isEidolon: false }, cost: 2, type: "spell" },
+    combatantMock
+);
+assert.equal(atRes.claimed, true);
+assert.equal(
+    ComplexActionFormatter.toString(atRes.newState),
+    "Act Together - Waiting for:\n• Any: Astral Guardian"
+);
+
+atRes = ComplexActionEngine.evaluate(
+    atRes.newState,
+    { slug: "strike", action: { msgId: "msg-at-eid", label: "Eidolon: Strike", cost: 1, category: "attack", isEidolon: true }, cost: 1, type: "attack" },
+    combatantMock
+);
+assert.equal(atRes.claimed, true);
+assert.equal(ComplexActionEngine.isComplete(atRes.newState), true);
+assert.equal(ComplexActionFormatter.toString(atRes.newState), "Act Together - Complete");
+
+
+// --- TEST 18: Act Together Formatter Fallback Names & Single-Actor Guard ---
+const actTogetherFallback = ComplexActionEngine.maybeStart("act-together", "msg-at-fallback", null);
+assert.ok(actTogetherFallback);
+assert.equal(
+    ComplexActionFormatter.toString(actTogetherFallback),
+    "Act Together - Waiting for:\n• Any: Summoner\n&nbsp;&nbsp;&nbsp;&nbsp;<small><i>and</i></small>\n• Any: Eidolon"
+);
+
+// Single-role guard: if only one actorRole exists in leaves, do not append ": <Name>"
+const singleRoleState = ComplexActionEngine.maybeStart("act-together", "msg-at-single", null);
+assert.ok(singleRoleState);
+singleRoleState.actorNames = { summoner: "Kael", eidolon: "Astral Guardian" };
+for (const leaf of Object.values(singleRoleState.leaves)) {
+    leaf.actorRole = "summoner";
+}
+const singleRoleFormatted = ComplexActionFormatter.toString(singleRoleState);
+assert.equal(singleRoleFormatted.includes("Any: Kael"), false);
+assert.equal(singleRoleFormatted.includes("• Any"), true);

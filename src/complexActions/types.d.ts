@@ -5,9 +5,9 @@ export type ActionSlug = 'strike' | 'move' | 'reload' | 'draw' | 'cast' | 'skill
 export type OperatorValue = 'AND' | 'OR' | 'THEN' | 'XOR';
 
 /** Rule-bending flags for specific action resolution */
-export type ActionModifier = 'combineDamage' | 'deferMAP' | 'manualFinish' | 'fixedMAP2' | 'allowInterruption' | 'mapIncrease2';
+export type ActionModifier = 'combineDamage' | 'deferMAP' | 'manualFinish' | 'fixedMAP2' | 'allowInterruption' | 'mapIncrease2' | 'actTogetherPartner';
 
-export type ActionType = "move" | "attack" | "spell" | "consumable" | "skill" | "spell" | "action" | "interact";
+export type ActionType = "move" | "attack" | "spell" | "consumable" | "skill" | "action" | "interact" | "any";
 
 export interface ActionNode {
     type: 'ACTION';
@@ -15,6 +15,7 @@ export interface ActionNode {
     properties: {
         type: ActionType;
         subtype?: string;
+        actorRole?: 'summoner' | 'eidolon';
         // The cost of the single incoming action (e.g., a 2-action spell)
         minCost?: number;
         maxCost?: number;
@@ -48,6 +49,7 @@ export interface LeafState<TActionLogEntry = any> {
     id: string; // "action-0", "action-1", etc.
     type: ActionType;
     subtype?: string;
+    actorRole?: 'summoner' | 'eidolon';
     minCost: number | undefined;
     maxCost: number | undefined;
     overrideParentCost: number | undefined;
@@ -64,6 +66,7 @@ export interface ActiveActivityState<TActionLogEntry = any> {
     parentMessageId: string;
     completedBy?: string | undefined;
     combinedDamageMessageId?: string;
+    actorNames?: { summoner?: string; eidolon?: string };
     // Flat map of leaf states for quick lookup/revert
     leaves: Record<string, LeafState<TActionLogEntry>>;
     orderedActivityChildActions: TActionLogEntry[];

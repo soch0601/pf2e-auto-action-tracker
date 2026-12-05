@@ -1,6 +1,6 @@
 import { SCOPE } from "../globals.ts";
 import type { ActorPF2e } from "module-helpers";
-import { MINION_ID_PREFIX } from "./summonCompat.ts";
+import { MINION_ID_PREFIX, isEidolonActor } from "./summonCompat.ts";
 import { isAnimalCompanionActor, isMatureAnimalCompanion } from "./animalCompanionCompat.ts";
 
 /**
@@ -18,6 +18,10 @@ export class VirtualMinionCombatant {
     constructor(tokenDocOrPlaceable: any, controllerCombatant: any) {
         this.tokenDoc = tokenDocOrPlaceable?.document ?? tokenDocOrPlaceable;
         this.controllerCombatant = controllerCombatant;
+    }
+
+    get isEidolon(): boolean {
+        return isEidolonActor(this.actor);
     }
 
     get isAnimalCompanion(): boolean {
@@ -64,7 +68,7 @@ export class VirtualMinionCombatant {
     }
 
     get name(): string {
-        return this.tokenDoc.name || this.tokenDoc.actor?.name || (this.isAnimalCompanion ? "Animal Companion" : "Summoned Minion");
+        return this.tokenDoc.name || this.tokenDoc.actor?.name || (this.isEidolon ? "Eidolon" : this.isAnimalCompanion ? "Animal Companion" : "Summoned Minion");
     }
 
     get img(): string {
@@ -77,6 +81,7 @@ export class VirtualMinionCombatant {
     }
 
     get isDefeated(): boolean {
+        if (this.isEidolon && this.controllerCombatant?.isDefeated) return true;
         const realCombatant = this.tokenDoc.combatant;
         if (realCombatant?.defeated || realCombatant?.isDefeated) return true;
         const actor = this.actor as any;

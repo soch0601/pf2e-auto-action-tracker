@@ -21,6 +21,8 @@ export interface ActionLogEntry {
     itemUsage?: ItemUsage;
     createdEffects?: string[]; // UUIDs of created effects
     spentHeroPoint?: boolean;
+    isEidolon?: boolean;
+    actorId?: string;
 }
 
 export interface SpellSlotUsage {

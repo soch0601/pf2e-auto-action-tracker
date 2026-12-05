@@ -144,6 +144,15 @@ export class SettingsManager {
             default: false
         });
 
+        settings.register(SCOPE, "enableEidolonTracking", {
+            name: "PF2E_ACTION_TRACKER.Settings.EnableEidolonTracking.Name",
+            hint: getHint("EnableEidolonTracking", "PF2E_ACTION_TRACKER.Settings.EnableEidolonTracking.Hint"),
+            scope: "world",
+            config: true,
+            type: Boolean,
+            default: false
+        });
+
         settings.register(SCOPE, "headerAdvanced", {
             name: "PF2E_ACTION_TRACKER.Settings.Header.Advanced",
             scope: "world",
@@ -203,6 +212,16 @@ export class SettingsManager {
         const settings = (game as any)?.settings;
         if (!settings?.settings?.has?.(`${SCOPE}.enableAnimalCompanionsTracking`)) return false;
         return Boolean(settings.get(SCOPE, "enableAnimalCompanionsTracking"));
+    }
+
+    /**
+     * Checks if Eidolon Tracking is both enabled in settings AND PF2e Companion Compendia is active.
+     */
+    static isEidolonTrackingEnabled(): boolean {
+        if (!this.isCompanionCompendiaActive()) return false;
+        const settings = (game as any)?.settings;
+        if (!settings?.settings?.has?.(`${SCOPE}.enableEidolonTracking`)) return false;
+        return Boolean(settings.get(SCOPE, "enableEidolonTracking"));
     }
 
     /**
@@ -321,6 +340,12 @@ export class SettingsManager {
             "enableAnimalCompanionsTracking",
             this.isCompanionCompendiaActive(),
             "PF2E_ACTION_TRACKER.Settings.EnableAnimalCompanionsTracking.DisabledHint"
+        );
+        this.applyDependentModuleRowState(
+            moduleTab,
+            "enableEidolonTracking",
+            this.isCompanionCompendiaActive(),
+            "PF2E_ACTION_TRACKER.Settings.EnableEidolonTracking.DisabledHint"
         );
     }
 
