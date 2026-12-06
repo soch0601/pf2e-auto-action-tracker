@@ -2,6 +2,16 @@
 
 All notable changes to **PF2E Automated Action Tracker** are documented in this file.
 
+## [v0.21.0] - 2026-12-06
+Feat/91 (#96)
+
+* feat/91: Add mount/familiar support
+feat/90: Add Eidolon Support (#95)
+feat/92 - Add support for animal companions (#94)
+Add minion support (#93)
+
+* Add minion support
+
 ## [v0.20.1] - 2026-11-21
 bump package.json (#88)
 fix/86: Add more complex action support + debugging + nested child action display on hover (#87)
