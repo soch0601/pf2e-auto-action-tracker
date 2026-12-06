@@ -8,6 +8,8 @@ export interface ICompanionHandler {
     readonly id: string;
     /** Whether actions/reactions for this companion are routed into the controller's shared pool instead of its own pip rows. */
     readonly sharesControllerPool?: boolean;
+    /** Whether this companion shares Multiple Attack Penalty (MAP) with its controller (e.g. Eidolon, Mount). */
+    readonly sharesControllerMAP?: boolean;
     /** Whether a 1-action default grant (e.g. Mature Animal Companion) is restricted to Stride or Strike. */
     readonly restrictDefaultActionToStrideOrStrike?: boolean;
 

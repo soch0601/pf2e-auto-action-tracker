@@ -53,3 +53,10 @@ Yes. Both modes use Foundry's path measurement. If you move from Square A to Squ
 Both modes try to be smart about your action economy. If you are in the middle of a move, the tracker will update the current "Stride" entry's distance and cost in real-time rather than cluttering your log with multiple 5ft Stride actions.
 
 If in the middle of a Complex Action that allows actions in the middle of movement (such as Dual-Weapon Blitz), this will try to maximize your allotted movement within the move action.
+
+---
+
+## Companions, Minions & Mounts
+
+- **Virtual Minion Tokens**: Tracked minions, animal companions, familiars, and eidolons that do not have their own Foundry `Combatant` still receive turn-cumulative movement tracking (and `Ctrl + Z` undo support in Native Mode) during their controller's active turn.
+- **Mounted Movement (*Rideable*)**: When a combatant is mounted on a token via **Rideable**, movement charging on the **rider** is suppressed so only the **mount** is charged Stride actions. Mounting or dismounting during a turn logs a 1-action **Mount** / **Dismount** on the rider and offsets any prior mounted travel distance so subsequent dismounted movement only counts the new distance traveled.

@@ -16,6 +16,7 @@ import {
  */
 export class MountHandler implements ICompanionHandler {
     readonly id = "mount";
+    readonly sharesControllerMAP = true;
     readonly restrictDefaultActionToStrideOrStrike = true;
 
     isEnabled(): boolean {

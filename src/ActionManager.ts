@@ -327,7 +327,8 @@ export class ActionManager {
                 logInfo(
                     `ActionManager | Incoming action "${incomingSlug}" NOT claimed by "${openEntry.ComplexActionState.activitySlug}", but open activity is satisfied (canComplete=true). Auto-completing "${openEntry.ComplexActionState.activitySlug}" and logging "${incomingSlug}" separately.`
                 );
-                openEntry.ComplexActionState = ComplexActionEngine.complete(openEntry.ComplexActionState, ComplexActionEngine.getAllChildActions(openEntry.ComplexActionState).reverse()[0].msgId);
+                const lastChild = ComplexActionEngine.getAllChildActions(openEntry.ComplexActionState).reverse()[0];
+                openEntry.ComplexActionState = ComplexActionEngine.complete(openEntry.ComplexActionState, lastChild?.msgId ?? openEntry.msgId);
                 openEntry.label = ComplexActionFormatter.toString(openEntry.ComplexActionState);
                 // Sequence completed/ejected, reset history
                 if (tokenId) MovementHistoryService.resetCapturedHistory(tokenId);
@@ -798,7 +799,24 @@ export class ActionManager {
     ): { attackCount: number, penalty: 0 | 2 | 4 | 5 | 6 | 7 | 8 | 10, profile: "standard" | "agile" } {
         const target = this.resolvePoolCombatant(combatant);
         const isActiveTurn = SummonManager.isActiveTurnForCombatant((game as any).combat, target);
-        return getCurrentMapStateFromLog(DBManager.getLog(target), isActiveTurn);
+        if (!SummonManager.isEnabled()) {
+            return getCurrentMapStateFromLog(DBManager.getLog(target), isActiveTurn);
+        }
+
+        const c = target as any;
+        const controller = SummonManager.sharesControllerMAP(target)
+            ? (c.controllerCombatant ?? SummonManager.findControllerCombatant((game as any).combat, c.actor, c.tokenDoc ?? c.token) ?? target)
+            : target;
+
+        const mapParticipants = [controller];
+        for (const minion of SummonManager.getSummonedMinionsForCombatant(controller)) {
+            if (SummonManager.sharesControllerMAP(minion) && !SummonManager.sharesControllerPool(minion)) {
+                mapParticipants.push(minion);
+            }
+        }
+
+        const combinedLog = mapParticipants.flatMap(p => DBManager.getLog(p));
+        return getCurrentMapStateFromLog(combinedLog, isActiveTurn);
     }
 
 

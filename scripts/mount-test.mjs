@@ -13,6 +13,8 @@ import {
 import { MovementManager } from "../src/MovementManager.ts";
 import { MovementHistoryService } from "../src/MovementHistoryService.ts";
 import { ActorManager } from "../src/ActorManager.ts";
+import { ActionManager } from "../src/ActionManager.ts";
+import { ComplexActionEngine } from "../src/complexActions/ComplexActionEngine.ts";
 
 // --- Mock Foundry Environment ---
 const mockSettings = new Map([
@@ -245,6 +247,49 @@ await warhorseVirtual.setFlag(SCOPE, "log", [{ msgId: "s1", slug: "stride", labe
 await SummonManager.expireUnspentStrideGrants(rangerCombatant, "strike-2", mockCombat);
 assert.equal(SummonManager.getGrantedActions(warhorseVirtual), 1, "Unspent 2nd Stride pip expires when rider takes another action");
 assert.equal(SummonManager.isMinionCommanded(warhorseVirtual), true, "Mount remains marked as commanded so Command an Animal cannot be used again");
+await warhorseVirtual.setFlag(SCOPE, "log", []);
+
+// Shared MAP between Rider and Mount while mounted
+await rangerCombatant.setFlag(SCOPE, "log", [{ msgId: "r-atk-1", slug: "strike", label: "Strike", type: "action", cost: 1, isMapRelevant: true }]);
+assert.equal(ActionManager.getCurrentMAP(rangerCombatant).attackCount, 1);
+assert.equal(ActionManager.getCurrentMAP(warhorseVirtual).attackCount, 1, "Mount shares Rider's MAP (1 attack)");
+assert.equal(ActionManager.getCurrentMAP(warhorseVirtual).penalty, 5, "Mount sees Rider's -5 MAP");
+
+await warhorseVirtual.setFlag(SCOPE, "log", [{ msgId: "m-atk-1", slug: "strike", label: "Strike", type: "action", cost: 1, isMapRelevant: true }]);
+assert.equal(ActionManager.getCurrentMAP(rangerCombatant).attackCount, 2, "Rider shares Mount's MAP (2 attacks)");
+assert.equal(ActionManager.getCurrentMAP(rangerCombatant).penalty, 10, "Rider sees combined -10 MAP");
+
+await rangerCombatant.setFlag(SCOPE, "log", []);
+await warhorseVirtual.setFlag(SCOPE, "log", []);
+
+// Regression: Command an Animal (0-1 nature checks) followed by Rider Strike should not crash on empty childActions
+const cmdState = ComplexActionEngine.maybeStart("command-an-animal", "cmd-msg-1", rangerToken);
+await ActionManager.addAction(rangerCombatant, {
+    msgId: "cmd-msg-1",
+    slug: "command-an-animal",
+    label: "Command an Animal",
+    type: "action",
+    cost: 1,
+    category: "action",
+    isQuickenedEligible: false,
+    linkedMessages: [],
+    ComplexActionState: cmdState
+});
+await ActionManager.addAction(rangerCombatant, {
+    msgId: "rider-strike-after-cmd",
+    slug: "strike",
+    label: "Strike",
+    type: "action",
+    cost: 1,
+    category: "attack",
+    isQuickenedEligible: true,
+    isMapRelevant: true,
+    linkedMessages: []
+});
+const logAfterCmdStrike = rangerCombatant.getFlag(SCOPE, "log") || [];
+assert.equal(logAfterCmdStrike.length, 2, "Both Command an Animal and subsequent Strike should be logged");
+assert.equal(logAfterCmdStrike[1].slug, "strike", "Subsequent Strike should be logged after Command an Animal");
+await rangerCombatant.setFlag(SCOPE, "log", []);
 await warhorseVirtual.setFlag(SCOPE, "log", []);
 
 // Mature Animal Companion mount still gets 1 default action

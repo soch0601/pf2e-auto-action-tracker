@@ -69,6 +69,14 @@ export class SummonManager {
     }
 
     /**
+     * Returns true if the given combatant shares Multiple Attack Penalty (MAP) with its controller (e.g. Eidolon, Mount).
+     */
+    static sharesControllerMAP(combatant: any): boolean {
+        const handler = this.getHandlerForCombatant(combatant);
+        return Boolean(handler?.sharesControllerMAP || handler?.sharesControllerPool);
+    }
+
+    /**
      * Returns true if the given combatant's 1-action default grant is restricted to Stride or Strike (e.g. Mature Animal Companion).
      */
     static hasStrideOrStrikeDefaultRestriction(combatant: any): boolean {
