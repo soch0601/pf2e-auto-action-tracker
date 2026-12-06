@@ -4,6 +4,7 @@ import { type ActionLogEntry, getEntryCost } from "./ActionLogTypes.ts";
 import { AddActionsLibrary } from "./addActionsData/AddActionsLibrary.ts";
 import type { ActionSlot } from "./addActionsData/types.d.ts";
 import { SummonManager } from "./summons/index.ts";
+import { MovementHistoryService } from "./MovementHistoryService.ts";
 
 interface TurnSnapshot {
     isQuickened: boolean;
@@ -104,31 +105,7 @@ export class ActorManager {
      * Determines active speed
      */
     static getActiveSpeed(actor: ActorPF2e, movementMode: string): number {
-        const speed_floor = 5;
-        if (!actor.isOfType("creature")) return speed_floor;
-
-        const system = actor.system as any;
-        const movement = system.movement;
-        const landTypes = new Set(["stride", "land", "walk", "travel"]);
-
-        // Handle newer system versions where it is system.movement
-        if (movement && movement.speeds) {
-            const typeKey = landTypes.has(movementMode) ? "land" : movementMode;
-            const targetSpeed = movement.speeds[typeKey];
-            return targetSpeed?.value || speed_floor;
-        }
-
-        // Fallback for older versions
-        const attributes = system.attributes as any;
-        const speed = attributes?.speed;
-        if (!speed) return speed_floor;
-
-        if (landTypes.has(movementMode)) {
-            return speed.total ?? speed_floor;
-        }
-
-        const specialSpeed = speed.otherSpeeds?.find((s: any) => s.type === movementMode);
-        return specialSpeed?.total ?? speed_floor;
+        return MovementHistoryService.getActiveSpeed(actor, movementMode);
     }
 
     /**
@@ -151,16 +128,20 @@ export class ActorManager {
         // 1. Generate Base Slots
         if (type === 'action') {
             const maxBase = isMinion ? SummonManager.getGrantedActions(combatant) : 3;
+            const grantedRestriction = isMinion ? SummonManager.getGrantedRestriction(combatant) : undefined;
             const isUncommandedMature =
                 isMinion &&
                 SummonManager.getDefaultActions(combatant) === 1 &&
+                SummonManager.hasStrideOrStrikeDefaultRestriction(combatant) &&
                 !SummonManager.isMinionCommanded(combatant);
             for (let i = 0; i < maxBase; i++) {
-                slots.push(
-                    isUncommandedMature
-                        ? { isBase: true, type: 'action', restrictionLabel: 'Stride or Strike' }
-                        : { isBase: true, type: 'action' }
-                );
+                if (grantedRestriction === "stride") {
+                    slots.push({ isBase: true, type: 'action', restrictionLabel: 'Stride' });
+                } else if (isUncommandedMature) {
+                    slots.push({ isBase: true, type: 'action', restrictionLabel: 'Stride or Strike' });
+                } else {
+                    slots.push({ isBase: true, type: 'action' });
+                }
             }
             // An uncommanded minion (0 base actions) cannot use Quickened or extra actions until commanded
             if (isMinion && maxBase === 0) {
@@ -218,10 +199,14 @@ export class ActorManager {
         const slots = this.getSlots(combatant, type);
         const overspent: ActionLogEntry[] = [];
 
+        const grantedRestriction = (type === 'action' && SummonManager.isMinion(combatant))
+            ? SummonManager.getGrantedRestriction(combatant)
+            : undefined;
         const isUncommandedMatureCompanion =
             type === 'action' &&
             SummonManager.isMinion(combatant) &&
             SummonManager.getDefaultActions(combatant) === 1 &&
+            SummonManager.hasStrideOrStrikeDefaultRestriction(combatant) &&
             !SummonManager.isMinionCommanded(combatant);
 
         // Filter logs by type (System drains also consume action slots)
@@ -235,6 +220,11 @@ export class ActorManager {
                 const slotIndex = slots.findIndex(s => {
                     if (s.spentBy) return false;
                     if (s.isBase) {
+                        if (grantedRestriction === "stride") {
+                            if (logEntry.type === 'system' || logEntry.msgId === 'System') return true;
+                            const slug = logEntry.slug?.toLowerCase() || "";
+                            return slug === 'stride';
+                        }
                         if (isUncommandedMatureCompanion) {
                             if (logEntry.type === 'system' || logEntry.msgId === 'System') return true;
                             const slug = logEntry.slug?.toLowerCase() || "";

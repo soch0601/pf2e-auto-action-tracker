@@ -1,7 +1,7 @@
 import { SCOPE } from "../../globals.ts";
-import { getCombatants } from "../../foundryCompat.ts";
+import { getCombatants } from "../../combatantHelpers.ts";
 import type { ICompanionHandler } from "../ICompanionHandler.ts";
-import type { VirtualMinionCombatant } from "../VirtualMinionCombatant.ts";
+import type { IVirtualMinionCombatant } from "../types.d.ts";
 import {
     isActorSummonedByCombatant,
     isEligibleSummonedMinionActor,
@@ -40,7 +40,7 @@ export class SummonedMinionHandler implements ICompanionHandler {
         return !isAlreadyCommanded;
     }
 
-    narrowCandidates(candidates: VirtualMinionCombatant[], action: any): VirtualMinionCombatant[] {
+    narrowCandidates(candidates: IVirtualMinionCombatant[], action: any): IVirtualMinionCombatant[] {
         const sustainItemId = action.sustainItem?.id;
         const sustainItemName = (action.sustainItem?.name || action.label || "").toLowerCase();
 

@@ -52,6 +52,11 @@
         "id": "pf2e-summons-assistant",
         "type": "module",
         "reason": "Provides summoned creature tracking and summoner ownership flags used for summon detection.  Required if summons tracking enabled."
+      },
+      {
+        "id": "Rideable",
+        "type": "module",
+        "reason": "Provides token mounting and rider tracking used for mount detection.  Required if mount tracking enabled."
       }
     ],
     "systems": [

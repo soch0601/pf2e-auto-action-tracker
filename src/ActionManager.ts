@@ -187,6 +187,7 @@ export class ActionManager {
                     [`flags.${SCOPE}.lastReactionOverspendAlert`]: 0,
                     [`flags.${SCOPE}.grantedActions`]: defaultActions,
                     [`flags.${SCOPE}.grantedByMsgId`]: null,
+                    [`flags.${SCOPE}.grantedRestriction`]: null,
                     [`flags.${SCOPE}.stunnedDecrement`]: stunnedDecrement
                 });
             }
@@ -356,6 +357,9 @@ export class ActionManager {
         currentLog.push(action);
         await DBManager.updateLogs(combatant, currentLog, false);
         if (SummonManager.isEnabled() && !SummonManager.isMinion(combatant)) {
+            if (this.getEntryCost(action, currentLog) > 0) {
+                await SummonManager.expireUnspentStrideGrants(combatant, action.msgId);
+            }
             await SummonManager.handleControllerActionAdded(combatant, action);
         }
     }
@@ -758,6 +762,9 @@ export class ActionManager {
         currentLog[topLevelIndex] = updatedAction;
 
         await DBManager.updateLogs(combatant, currentLog, true);
+        if (SummonManager.isEnabled() && !SummonManager.isMinion(combatant)) {
+            await SummonManager.expireUnspentStrideGrants(combatant);
+        }
     }
 
     static async stopSustaining(combatant: CombatantPF2e, itemId: string, minionTokenId?: string) {

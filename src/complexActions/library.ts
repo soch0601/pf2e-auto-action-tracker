@@ -257,16 +257,13 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             { type: 'ACTION', properties: { type: 'attack', subtype: 'strike' } }
         ]
     },
-    // TODO: Handle when handling summons - PF2e Summons Assistant (Chasarooni)
-    // {
-    //     name: 'Cavalier\'s Charge',
-    //     slug: 'cavaliers-charge',
-    //     childActions: [
-    //         { type: 'ACTION', properties: { type: 'action', subtype: 'command-an-animal' } },
-    //         { type: 'OPERATOR', value: 'THEN' },
-    //         { type: 'ACTION', properties: { type: 'attack', subtype: 'strike', minOccurrences: 0, maxOccurrences: 1 } },
-    //     ]
-    // },
+    {
+        name: 'Cavalier\'s Charge',
+        slug: 'cavalier\'s-charge',
+        childActions: [
+            { type: 'ACTION', properties: { type: 'attack', subtype: 'strike', minOccurrences: 0, maxOccurrences: 1 } }
+        ]
+    },
     {
         name: 'Chain Reaction',
         slug: 'chain-reaction',
@@ -317,7 +314,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         name: 'Command An Animal',
         slug: 'command-an-animal',
         childActions: [
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'nature' } }
+            { type: 'ACTION', properties: { type: 'skill', subtype: 'nature', minOccurrences: 0, maxOccurrences: 1 } }
         ]
     },
     {

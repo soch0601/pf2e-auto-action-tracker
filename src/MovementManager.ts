@@ -8,7 +8,7 @@ import { GlobalConfig } from "./globals.ts";
 import { isCurrentUserActiveGM } from "./foundryCompat.ts";
 import { SocketSender } from "./sockets/SocketSender.ts";
 import { AlertService } from "./chat/AlertService.ts";
-import { SummonManager } from "./summons/index.ts";
+import { SummonManager, isRiderMounted } from "./summons/index.ts";
 
 import { MovementHistoryService } from "./MovementHistoryService.ts";
 
@@ -16,6 +16,8 @@ const MOVEMENT_FLAG = "movementHistorySnapshot";
 
 export class MovementManager {
     static handlePreUpdateToken(tokenDoc: any, update: any, options: any) {
+        if (isRiderMounted(tokenDoc, (game as any).combat)) return;
+
         const isTrackedMinionWithoutCombatant =
             !tokenDoc.combatant &&
             SummonManager.isEnabled() &&
@@ -46,6 +48,8 @@ export class MovementManager {
     }
 
     static async handleTokenUpdate(tokenDoc: any, update: any, options: any = {}) {
+        if (isRiderMounted(tokenDoc, (game as any).combat)) return;
+
         let combatant = tokenDoc.combatant;
         let isVirtualMinion = false;
         if (SummonManager.isEnabled()) {
@@ -211,7 +215,8 @@ export class MovementManager {
 
         const path = coordList.map(p => ({ x: p.x, y: p.y }));
         // This takes into account rough terrain and adds appropriate distance as needed
-        const { distance } = (canvas.grid as any).measurePath(path);
+        const { distance: rawDistance } = (canvas.grid as any).measurePath(path);
+        const distance = Math.max(0, rawDistance - MovementHistoryService.getIgnoredDistance(tokenDoc.id));
         const allActions = ActionManager.getFlattenedActions(combatant);
         const tokenMovePrefix = `move-${tokenDoc.id}-`;
         const moveActions = allActions.filter(a => MovementManager.isMoveAction(a.msgId) && a.msgId.startsWith(tokenMovePrefix));

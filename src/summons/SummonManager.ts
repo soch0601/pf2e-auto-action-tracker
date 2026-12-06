@@ -1,6 +1,7 @@
 import { SCOPE } from "../globals.ts";
-import { getCombatants, isCurrentUserActiveGM } from "../foundryCompat.ts";
+import { getCombatants, isCurrentUserActiveGM } from "../combatantHelpers.ts";
 import type { ActorPF2e } from "module-helpers";
+import type { IVirtualMinionCombatant } from "./types.d.ts";
 import {
     MINION_ID_PREFIX,
     getSummonerInfoFromActor,
@@ -17,9 +18,19 @@ import {
     isEidolonTrackingEnabled,
     isEligibleEidolonActor
 } from "./eidolonCompat.ts";
+import {
+    isEligibleFamiliarActor,
+    isFamiliarsTrackingEnabled
+} from "./familiarCompat.ts";
+import {
+    isEligibleMountActor,
+    isMountsTrackingEnabled
+} from "./mountCompat.ts";
 import type { ICompanionHandler } from "./ICompanionHandler.ts";
 import { SummonedMinionHandler } from "./handlers/SummonedMinionHandler.ts";
+import { MountHandler } from "./handlers/MountHandler.ts";
 import { AnimalCompanionHandler } from "./handlers/AnimalCompanionHandler.ts";
+import { FamiliarHandler } from "./handlers/FamiliarHandler.ts";
 import { EidolonHandler } from "./handlers/EidolonHandler.ts";
 import { VirtualMinionCombatant } from "./VirtualMinionCombatant.ts";
 import { MovementHistoryService } from "../MovementHistoryService.ts";
@@ -28,7 +39,9 @@ export class SummonManager {
     private static readonly virtualCache = new Map<string, VirtualMinionCombatant>();
     private static readonly handlers: ICompanionHandler[] = [
         new SummonedMinionHandler(),
+        new MountHandler(),
         new AnimalCompanionHandler(),
+        new FamiliarHandler(),
         new EidolonHandler()
     ];
 
@@ -56,6 +69,13 @@ export class SummonManager {
     }
 
     /**
+     * Returns true if the given combatant's 1-action default grant is restricted to Stride or Strike (e.g. Mature Animal Companion).
+     */
+    static hasStrideOrStrikeDefaultRestriction(combatant: any): boolean {
+        return Boolean(this.getHandlerForCombatant(combatant)?.restrictDefaultActionToStrideOrStrike);
+    }
+
+    /**
      * Checks if PF2e Summons Assistant minion tracking is active.
      */
     static isSummonsEnabled(): boolean {
@@ -74,6 +94,20 @@ export class SummonManager {
      */
     static isEidolonEnabled(): boolean {
         return isEidolonTrackingEnabled();
+    }
+
+    /**
+     * Checks if Familiars tracking is active.
+     */
+    static isFamiliarsEnabled(): boolean {
+        return isFamiliarsTrackingEnabled();
+    }
+
+    /**
+     * Checks if Mounts tracking is active.
+     */
+    static isMountsEnabled(): boolean {
+        return isMountsTrackingEnabled();
     }
 
     /**
@@ -109,6 +143,20 @@ export class SummonManager {
      */
     static isEligibleAnimalCompanionActor(actor: any, tokenDoc?: any): boolean {
         return isEligibleAnimalCompanionActor(actor, tokenDoc);
+    }
+
+    /**
+     * Checks if an actor is an eligible Familiar.
+     */
+    static isEligibleFamiliarActor(actor: any, tokenDoc?: any): boolean {
+        return isEligibleFamiliarActor(actor, tokenDoc);
+    }
+
+    /**
+     * Checks if an actor/token is an eligible currently-mounted Mount.
+     */
+    static isEligibleMountActor(actor: any, tokenDoc?: any): boolean {
+        return isEligibleMountActor(actor, tokenDoc);
     }
 
     /**
@@ -277,7 +325,7 @@ export class SummonManager {
     static isMinion(combatant: any): boolean {
         if (!this.isEnabled() || !combatant) return false;
         if (combatant.isVirtualMinion) return true;
-        return this.isEligibleMinionActor(combatant.actor);
+        return this.isEligibleMinionActor(combatant.actor, combatant.tokenDoc ?? combatant.token);
     }
 
     /**
@@ -295,7 +343,8 @@ export class SummonManager {
         }
 
         const actor = combatantOrActor.actor ?? combatantOrActor;
-        const summonerInfo = this.getSummonerInfo(actor);
+        const tokenDoc = combatantOrActor.tokenDoc ?? combatantOrActor.token;
+        const summonerInfo = this.getSummonerInfo(actor, tokenDoc);
         if (summonerInfo?.id) {
             const summonerActor = (globalThis as any).game?.actors?.get?.(summonerInfo.id);
             if (summonerActor) return summonerActor;
@@ -303,7 +352,7 @@ export class SummonManager {
 
         const combat = (globalThis as any).game?.combat;
         if (combat) {
-            const controller = this.findControllerCombatant(combat, actor);
+            const controller = this.findControllerCombatant(combat, actor, tokenDoc);
             if (controller?.actor) return controller.actor;
         }
 
@@ -322,7 +371,7 @@ export class SummonManager {
             if (combatant.isVirtualMinion && combatant.controllerCombatant?.id === activeId) {
                 return true;
             }
-            const controller = this.findControllerCombatant(combat, combatant.actor);
+            const controller = this.findControllerCombatant(combat, combatant.actor, combatant.tokenDoc ?? combatant.token);
             if (controller?.id === activeId) return true;
         }
         return false;
@@ -346,13 +395,23 @@ export class SummonManager {
     }
 
     /**
+     * Returns any restriction on the minion's currently granted actions (e.g. "stride" from Cavalier's Charge).
+     */
+    static getGrantedRestriction(minionCombatant: any): "stride" | undefined {
+        if (!minionCombatant || !this.isMinionCommanded(minionCombatant)) return undefined;
+        const restriction = minionCombatant.getFlag?.(SCOPE, "grantedRestriction");
+        return restriction === "stride" ? "stride" : undefined;
+    }
+
+    /**
      * Grants actions to a minion (defaults to 2), applies PF2e Slowed/Stunned drains when actions are gained
      * (or reverts them if actionsCount === 0), and optionally links the grant to the controller's action msgId.
      */
     static async grantActionsToMinion(
         minionCombatant: any,
         actionsCount: number = 2,
-        grantedByMsgId: string | null = null
+        grantedByMsgId: string | null = null,
+        grantedRestriction: "stride" | null = null
     ): Promise<void> {
         if (!this.isEnabled() || !minionCombatant) return;
 
@@ -380,6 +439,7 @@ export class SummonManager {
             [`flags.${SCOPE}.log`]: currentLogs,
             [`flags.${SCOPE}.grantedActions`]: actionsCount,
             [`flags.${SCOPE}.grantedByMsgId`]: grantedByMsgId,
+            [`flags.${SCOPE}.grantedRestriction`]: grantedRestriction,
             [`flags.${SCOPE}.stunnedDecrement`]: stunnedDecrement
         });
     }
@@ -523,10 +583,10 @@ export class SummonManager {
      * when multiple candidate minions exist.
      */
     static async promptSelectMinionToCommand(
-        candidates: VirtualMinionCombatant[],
+        candidates: IVirtualMinionCombatant[],
         controllerCombatant: any,
         actionLabel: string
-    ): Promise<VirtualMinionCombatant | undefined> {
+    ): Promise<IVirtualMinionCombatant | undefined> {
         if (candidates.length === 0) return undefined;
         if (candidates.length === 1) return candidates[0];
 
@@ -622,23 +682,25 @@ export class SummonManager {
     }
 
     private static isSustainOrCommandAction(action: any): boolean {
-        const slug = (action.slug || "").toLowerCase();
+        const slug = (action.slug || "").toLowerCase().replace(/['’]/g, "");
         const label = (action.label || "").toLowerCase();
         const sustainOrCommandSlugs = new Set([
             "sustain-a-spell",
             "sustain",
             "sustain-an-effect",
             "command-an-animal",
-            "command-a-minion"
+            "command-a-minion",
+            "cavaliers-charge"
         ]);
         return action.category === "sustain" ||
             sustainOrCommandSlugs.has(slug) ||
             label.startsWith("sustain") ||
-            label.startsWith("command");
+            label.startsWith("command") ||
+            label.replace(/['’]/g, "").startsWith("cavaliers charge");
     }
 
-    private static narrowMinionCandidates(uncommanded: VirtualMinionCombatant[], action: any): VirtualMinionCombatant[] {
-        let matched = uncommanded;
+    private static narrowMinionCandidates(uncommanded: IVirtualMinionCombatant[], action: any): IVirtualMinionCombatant[] {
+        let matched: IVirtualMinionCombatant[] = uncommanded;
         for (const handler of this.handlers) {
             if (!handler.isEnabled() || !handler.narrowCandidates) continue;
             matched = handler.narrowCandidates(matched, action);
@@ -658,11 +720,18 @@ export class SummonManager {
         const uncommanded = minions.filter(m => this.isEligibleToBeCommanded(m));
         if (uncommanded.length === 0) return;
 
+        const normalizedSlug = (action.slug || "").toLowerCase().replace(/['’]/g, "");
+        const normalizedLabel = (action.label || "").toLowerCase().replace(/['’]/g, "");
+        const grantRestriction: "stride" | null =
+            (normalizedSlug === "cavaliers-charge" || normalizedLabel.startsWith("cavaliers charge"))
+                ? "stride"
+                : null;
+
         // 0. If the Sustain Reminder card carried a specific minionTokenId, match that minion token directly!
         const explicitMinionTokenId = action.sustainItem?.minionTokenId;
         const directMatch = explicitMinionTokenId ? uncommanded.find(m => m.tokenId === explicitMinionTokenId) : undefined;
         if (directMatch) {
-            await this.grantActionsToMinion(directMatch, 2, action.msgId);
+            await this.grantActionsToMinion(directMatch, 2, action.msgId, grantRestriction);
             return;
         }
 
@@ -675,7 +744,35 @@ export class SummonManager {
             : await this.promptSelectMinionToCommand(matchedCandidates, controllerCombatant, action.label || "Sustain");
 
         if (targetMinion && this.isEligibleToBeCommanded(targetMinion)) {
-            await this.grantActionsToMinion(targetMinion, 2, action.msgId);
+            await this.grantActionsToMinion(targetMinion, 2, action.msgId, grantRestriction);
+        }
+    }
+
+    /**
+     * Caps any unspent "stride"-restricted grant (e.g. from Cavalier's Charge) to the number of actions
+     * the minion has already spent, preventing further Strides once the controller moves on to another action.
+     */
+    static async expireUnspentStrideGrants(controllerCombatant: any, excludeMsgId?: string, combat?: any): Promise<void> {
+        if (!this.isEnabled() || !isCurrentUserActiveGM()) return;
+        if (!controllerCombatant || this.isMinion(controllerCombatant)) return;
+
+        const minions = this.getSummonedMinionsForCombatant(controllerCombatant, combat);
+        for (const minion of minions) {
+            if (this.getGrantedRestriction(minion) !== "stride") continue;
+            const grantedByMsgId = minion.getFlag?.(SCOPE, "grantedByMsgId");
+            if (excludeMsgId && grantedByMsgId === excludeMsgId) continue;
+
+            const granted = this.getGrantedActions(minion);
+            const log = (minion.getFlag?.(SCOPE, "log") as any[]) || [];
+            const spentActions = log
+                .filter(e => e && e.type !== "reaction")
+                .reduce((sum, e) => sum + (typeof e.cost === "number" ? e.cost : 0), 0);
+
+            if (spentActions < granted) {
+                await minion.update({
+                    [`flags.${SCOPE}.grantedActions`]: Math.max(0, spentActions)
+                });
+            }
         }
     }
 

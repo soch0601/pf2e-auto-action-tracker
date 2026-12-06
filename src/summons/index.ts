@@ -3,6 +3,8 @@ export { VirtualMinionCombatant } from "./VirtualMinionCombatant.ts";
 export type { ICompanionHandler } from "./ICompanionHandler.ts";
 export { SummonedMinionHandler } from "./handlers/SummonedMinionHandler.ts";
 export { AnimalCompanionHandler } from "./handlers/AnimalCompanionHandler.ts";
+export { FamiliarHandler } from "./handlers/FamiliarHandler.ts";
+export { MountHandler } from "./handlers/MountHandler.ts";
 export { EidolonHandler } from "./handlers/EidolonHandler.ts";
 export {
     SUMMONS_ASSISTANT_ID,
@@ -22,6 +24,27 @@ export {
     isAnimalCompanionControlledByCombatant,
     clearOwnerWarningCache
 } from "./animalCompanionCompat.ts";
+export {
+    isFamiliarsTrackingEnabled,
+    isFamiliarActor,
+    isEligibleFamiliarActor,
+    isIndependentFamiliar,
+    findFamiliarController,
+    isFamiliarControlledByCombatant
+} from "./familiarCompat.ts";
+export {
+    RIDEABLE_MODULE_ID,
+    isMountsTrackingEnabled,
+    getRideableRiderIds,
+    findRiderCombatantForMount,
+    isRiderMounted,
+    isTokenCurrentlyMount,
+    isEligibleMountActor,
+    isMountControlledByCombatant,
+    hasRideableRidersUpdate,
+    capturePrevRideableRiders,
+    diffRideableRidersUpdate
+} from "./mountCompat.ts";
 export {
     isEidolonTrackingEnabled,
     isEligibleEidolonActor,

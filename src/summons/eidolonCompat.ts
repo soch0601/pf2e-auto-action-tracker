@@ -1,5 +1,5 @@
 import { SettingsManager } from "../SettingsManager.ts";
-import { getCombatants } from "../foundryCompat.ts";
+import { getCombatants } from "../combatantHelpers.ts";
 import { detectOwner } from "./animalCompanionCompat.ts";
 import { getSummonerInfoFromActor, isEidolonActor } from "./summonCompat.ts";
 

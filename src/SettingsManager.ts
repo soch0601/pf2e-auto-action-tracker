@@ -153,6 +153,24 @@ export class SettingsManager {
             default: false
         });
 
+        settings.register(SCOPE, "enableFamiliarsTracking", {
+            name: "PF2E_ACTION_TRACKER.Settings.EnableFamiliarsTracking.Name",
+            hint: getHint("EnableFamiliarsTracking", "PF2E_ACTION_TRACKER.Settings.EnableFamiliarsTracking.Hint"),
+            scope: "world",
+            config: true,
+            type: Boolean,
+            default: false
+        });
+
+        settings.register(SCOPE, "enableMountsTracking", {
+            name: "PF2E_ACTION_TRACKER.Settings.EnableMountsTracking.Name",
+            hint: getHint("EnableMountsTracking", "PF2E_ACTION_TRACKER.Settings.EnableMountsTracking.Hint"),
+            scope: "world",
+            config: true,
+            type: Boolean,
+            default: false
+        });
+
         settings.register(SCOPE, "headerAdvanced", {
             name: "PF2E_ACTION_TRACKER.Settings.Header.Advanced",
             scope: "world",
@@ -222,6 +240,32 @@ export class SettingsManager {
         const settings = (game as any)?.settings;
         if (!settings?.settings?.has?.(`${SCOPE}.enableEidolonTracking`)) return false;
         return Boolean(settings.get(SCOPE, "enableEidolonTracking"));
+    }
+
+    /**
+     * Checks if Familiars Tracking is enabled in settings (core PF2e system, no external module required).
+     */
+    static isFamiliarsTrackingEnabled(): boolean {
+        const settings = (game as any)?.settings;
+        if (!settings?.settings?.has?.(`${SCOPE}.enableFamiliarsTracking`)) return false;
+        return Boolean(settings.get(SCOPE, "enableFamiliarsTracking"));
+    }
+
+    /**
+     * Checks if Rideable module is installed and active.
+     */
+    static isRideableActive(): boolean {
+        return Boolean((game as any)?.modules?.get?.("Rideable")?.active);
+    }
+
+    /**
+     * Checks if Mounts Tracking is both enabled in settings AND Rideable is active.
+     */
+    static isMountsTrackingEnabled(): boolean {
+        if (!this.isRideableActive()) return false;
+        const settings = (game as any)?.settings;
+        if (!settings?.settings?.has?.(`${SCOPE}.enableMountsTracking`)) return false;
+        return Boolean(settings.get(SCOPE, "enableMountsTracking"));
     }
 
     /**
@@ -346,6 +390,12 @@ export class SettingsManager {
             "enableEidolonTracking",
             this.isCompanionCompendiaActive(),
             "PF2E_ACTION_TRACKER.Settings.EnableEidolonTracking.DisabledHint"
+        );
+        this.applyDependentModuleRowState(
+            moduleTab,
+            "enableMountsTracking",
+            this.isRideableActive(),
+            "PF2E_ACTION_TRACKER.Settings.EnableMountsTracking.DisabledHint"
         );
     }
 

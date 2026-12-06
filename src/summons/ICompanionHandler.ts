@@ -1,4 +1,4 @@
-import type { VirtualMinionCombatant } from "./VirtualMinionCombatant.ts";
+import type { IVirtualMinionCombatant } from "./types.d.ts";
 
 /**
  * Strategy interface for each tracked minion / companion type
@@ -8,6 +8,8 @@ export interface ICompanionHandler {
     readonly id: string;
     /** Whether actions/reactions for this companion are routed into the controller's shared pool instead of its own pip rows. */
     readonly sharesControllerPool?: boolean;
+    /** Whether a 1-action default grant (e.g. Mature Animal Companion) is restricted to Stride or Strike. */
+    readonly restrictDefaultActionToStrideOrStrike?: boolean;
 
     /** Whether tracking for this companion/minion type is currently enabled. */
     isEnabled(): boolean;
@@ -28,7 +30,7 @@ export interface ICompanionHandler {
     isEligibleToBeCommanded(combatant: any, isAlreadyCommanded: boolean): boolean;
 
     /** Optional candidate narrowing when matching a controller's Sustain/Command action. */
-    narrowCandidates?(candidates: VirtualMinionCombatant[], action: any): VirtualMinionCombatant[];
+    narrowCandidates?(candidates: IVirtualMinionCombatant[], action: any): IVirtualMinionCombatant[];
 
     /** Optional hook invoked at combat start with non-excluded scene token documents. */
     onCombatStart?(combat: any, tokenDocs: any[]): void;
