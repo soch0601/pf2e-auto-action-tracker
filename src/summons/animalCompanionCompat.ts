@@ -1,5 +1,5 @@
 import { SettingsManager } from "../SettingsManager.ts";
-import { getCombatants } from "../foundryCompat.ts";
+import { getCombatants } from "../combatantHelpers.ts";
 import { logInfo, logWarn } from "../logger.ts";
 import {
     getSummonerInfoFromActor,
@@ -45,6 +45,7 @@ function warnOwnerIssueOnce(combatId: string | undefined, actorId: string | unde
  */
 export function isAnimalCompanionActor(actor: any, tokenDoc?: any): boolean {
     if (!actor) return false;
+    if (actor.type === "familiar") return false;
     if (isEidolonActor(actor)) return false;
 
     const summonerInfo = getSummonerInfoFromActor(actor, tokenDoc);
@@ -189,7 +190,7 @@ export function detectOwner(
     const matchingControllers = combatants.filter((c: any) => {
         const cActor = c?.actor;
         if (!cActor || cActor.id === actor.id) return false;
-        if (isEidolonActor(cActor) || isAnimalCompanionActor(cActor) || isEligibleSummonedMinionActor(cActor)) return false;
+        if (cActor.type === "familiar" || isEidolonActor(cActor) || isAnimalCompanionActor(cActor) || isEligibleSummonedMinionActor(cActor)) return false;
         return getEffectiveOwnership(cActor.ownership, ownerUser.id) >= OWNER_LEVEL;
     });
 

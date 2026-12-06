@@ -14,7 +14,7 @@ import {
 import { getMapDisplayState } from "../mapTracker.ts";
 import { TrackerPipRenderer } from "./TrackerPipRenderer.ts";
 import { ActionTrackerEvents } from "./ActionTrackerEvents.ts";
-import { SummonManager, type VirtualMinionCombatant } from "../summons/index.ts";
+import { SummonManager, isTokenCurrentlyMount, type VirtualMinionCombatant } from "../summons/index.ts";
 
 function canReuseTrackerRender(
     existingRenderKey: string | undefined,
@@ -98,8 +98,9 @@ export class CombatUIManager {
             const mLog = DBManager.getLog(m as any);
             const mGranted = SummonManager.getGrantedActions(m);
             const mDefeated = m.isDefeated ? 1 : 0;
+            const mMounted = isTokenCurrentlyMount(m.tokenDoc) ? 1 : 0;
             const mLogStr = mLog.map(e => `${e.msgId}:${ActionManager.getEntryCost(e, mLog)}`).join(",");
-            return `${m.id}:${mGranted}:${mDefeated}:${mLogStr}`;
+            return `${m.id}:${mGranted}:${mDefeated}:${mMounted}:${mLogStr}`;
         }).join(";");
 
         const baseRenderKey = getTrackerRenderKey({
@@ -234,6 +235,17 @@ export class CombatUIManager {
         return { container, overflowCount };
     }
 
+    private static getLockedPipTooltip(combatant: CombatantPF2e, isMinion: boolean): string | undefined {
+        if (!isMinion) return undefined;
+        if (SummonManager.getGrantedRestriction(combatant) === "stride") {
+            return "Action Expired — Cavalier's Charge finished";
+        }
+        if (!SummonManager.isMinionCommanded(combatant) && !SummonManager.isEligibleToBeCommanded(combatant)) {
+            return "Locked — Free action already spent this turn";
+        }
+        return undefined;
+    }
+
     private static buildActionLineDom(params: {
         combatant: CombatantPF2e;
         isCompact: boolean;
@@ -262,9 +274,11 @@ export class CombatUIManager {
             hasRenderedOverspent: false
         };
 
+        const lockedTooltip = this.getLockedPipTooltip(combatant, isMinion);
+
         for (let i = 0; i < pipsToRender.length; i++) {
             const pip = pipsToRender[i];
-            TrackerPipRenderer.renderActionPip(pip, pipsToRender, flattenedLog, pipState, actionLine);
+            TrackerPipRenderer.renderActionPip(pip, pipsToRender, flattenedLog, pipState, actionLine, lockedTooltip);
 
             // Add divider if transitioning from gold to non-gold
             if (pip.isGold && i < pipsToRender.length - 1 && !pipsToRender[i + 1].isGold) {
@@ -508,6 +522,13 @@ export class CombatUIManager {
         nameSpan.className = "minion-name";
         nameSpan.textContent = minion.name;
         nameHeader.appendChild(nameSpan);
+
+        if (isTokenCurrentlyMount(minion.tokenDoc)) {
+            const mountedIcon = document.createElement("i");
+            mountedIcon.className = "fas fa-horse minion-status-icon mounted-icon tracker-tooltip";
+            mountedIcon.dataset.tooltip = (globalThis as any).game?.i18n?.localize?.("PF2E_ACTION_TRACKER.Minion.Mounted") || "Mounted";
+            nameHeader.appendChild(mountedIcon);
+        }
 
         if (minion.isDefeated) {
             const statusSkull = document.createElement("i");

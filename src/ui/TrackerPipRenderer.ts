@@ -115,14 +115,15 @@ export class TrackerPipRenderer {
         pipsToRender: PipRenderModel[],
         flattenedLog: ActionLogEntry[],
         state: { pipsRendered: number; overflowCount: number; hasRenderedOverspent: boolean },
-        actionLine: HTMLElement
+        actionLine: HTMLElement,
+        lockedTooltip?: string
     ) {
         const isOver = !!pip.isOver;
         if (!this.shouldRenderPip(isOver, state)) return;
 
         if (!pip.entry) {
             if (pip.isLocked) {
-                this.renderLockedPip(pip, actionLine);
+                this.renderLockedPip(pip, actionLine, lockedTooltip);
             } else {
                 this.renderUnspentPip(pip, actionLine);
             }
@@ -180,12 +181,12 @@ export class TrackerPipRenderer {
         return true;
     }
 
-    private static renderLockedPip(pip: PipRenderModel, actionLine: HTMLElement) {
+    private static renderLockedPip(pip: PipRenderModel, actionLine: HTMLElement, lockedTooltip?: string) {
         const span = document.createElement("span");
         span.className = `action-icon locked ${pip.isGold ? 'quickened' : ''} tracker-tooltip`.trim();
-        span.dataset.tooltip = pip.isGold
+        span.dataset.tooltip = lockedTooltip || (pip.isGold
             ? "Uncommanded Quickened Action — Sustain or Command to unlock"
-            : "Uncommanded (0 Actions) — Sustain or Command to unlock";
+            : "Uncommanded (0 Actions) — Sustain or Command to unlock");
         span.textContent = "A";
         actionLine.appendChild(span);
     }
@@ -267,6 +268,24 @@ export class TrackerPipRenderer {
         }
     }
 
+    private static getGrantButtonTooltip(
+        defaultActions: number,
+        isCommanded: boolean,
+        hasStrideStrikeRestriction: boolean
+    ): string {
+        if (isCommanded) {
+            return defaultActions === 1
+                ? "Companion Commanded (2 Actions) — Click to revoke to 1"
+                : "Minion Commanded (2 Actions) — Click to revoke";
+        }
+        if (defaultActions === 1) {
+            return hasStrideStrikeRestriction
+                ? "Mature Companion (1 Free Action) — Click to Command (2 Actions)"
+                : "Independent Familiar (1 Free Action) — Click to Command (2 Actions)";
+        }
+        return "Grant 2 Minion Actions (Command / Free Sustain)";
+    }
+
     /**
      * Renders the action control button (either finish complex action or add manual action),
      * plus a grant/command toggle button on summoned minion rows.
@@ -279,15 +298,8 @@ export class TrackerPipRenderer {
             const defaultActions = SummonManager.getDefaultActions(combatant);
             const grantBtn = document.createElement("span");
             grantBtn.className = `action-icon grant-button tracker-tooltip ${isCommanded ? 'granted' : ''}`;
-            if (isCommanded) {
-                grantBtn.dataset.tooltip = defaultActions === 1
-                    ? "Companion Commanded (2 Actions) — Click to revoke to 1"
-                    : "Minion Commanded (2 Actions) — Click to revoke";
-            } else {
-                grantBtn.dataset.tooltip = defaultActions === 1
-                    ? "Mature Companion (1 Free Action) — Click to Command (2 Actions)"
-                    : "Grant 2 Minion Actions (Command / Free Sustain)";
-            }
+            const hasStrideStrikeRestriction = SummonManager.hasStrideOrStrikeDefaultRestriction(combatant);
+            grantBtn.dataset.tooltip = this.getGrantButtonTooltip(defaultActions, isCommanded, hasStrideStrikeRestriction);
             grantBtn.dataset.combatantId = c.id;
             grantBtn.innerHTML = '<i class="fas fa-bolt"></i>';
             actionLine.appendChild(grantBtn);

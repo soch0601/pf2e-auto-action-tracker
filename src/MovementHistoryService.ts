@@ -1,4 +1,3 @@
-import { ActorManager } from "./ActorManager.ts";
 import { SocketSender } from "./sockets/SocketSender.ts";
 import type { ActorPF2e } from "module-helpers";
 
@@ -12,6 +11,8 @@ export class MovementHistoryService {
     // Turn-cumulative coordinate stack for tokens without a native combatant._movementHistory (e.g. summoned minions)
     // This does NOT reset on Strike, only on turn start/end, so Move -> Strike -> Ctrl+Z can detect the rollback!
     private static _turnCoords = new Map<string, any[]>();
+    // Distance accumulated in native _movementHistory while mounted that should not be charged on dismount
+    private static _ignoredDistance = new Map<string, number>();
 
     static broadcastReset(tokenId?: string) {
         SocketSender.broadcastResetMovementHistory(tokenId);
@@ -32,6 +33,7 @@ export class MovementHistoryService {
             MovementHistoryService._historyLengths.clear();
             MovementHistoryService._lastCoords.clear();
             MovementHistoryService._turnCoords.clear();
+            MovementHistoryService._ignoredDistance.clear();
         }
     }
 
@@ -41,8 +43,22 @@ export class MovementHistoryService {
     static resetTurnCoords(tokenId?: string) {
         if (tokenId) {
             MovementHistoryService._turnCoords.delete(tokenId);
+            MovementHistoryService._ignoredDistance.delete(tokenId);
         } else {
             MovementHistoryService._turnCoords.clear();
+            MovementHistoryService._ignoredDistance.clear();
+        }
+    }
+
+    static getIgnoredDistance(tokenId: string): number {
+        return MovementHistoryService._ignoredDistance.get(tokenId) || 0;
+    }
+
+    static setIgnoredDistance(tokenId: string, distance: number) {
+        if (distance > 0) {
+            MovementHistoryService._ignoredDistance.set(tokenId, distance);
+        } else {
+            MovementHistoryService._ignoredDistance.delete(tokenId);
         }
     }
 
@@ -105,10 +121,36 @@ export class MovementHistoryService {
         return `${capitalized}: ${distance}ft`;
     }
 
+    static getActiveSpeed(actor: ActorPF2e, movementMode: string): number {
+        const speed_floor = 5;
+        if (!actor.isOfType("creature")) return speed_floor;
+
+        const system = actor.system as any;
+        const movement = system.movement;
+        const landTypes = new Set(["stride", "land", "walk", "travel"]);
+
+        if (movement?.speeds) {
+            const typeKey = landTypes.has(movementMode) ? "land" : movementMode;
+            const targetSpeed = movement.speeds[typeKey];
+            return targetSpeed?.value || speed_floor;
+        }
+
+        const attributes = system.attributes as any;
+        const speed = attributes?.speed;
+        if (!speed) return speed_floor;
+
+        if (landTypes.has(movementMode)) {
+            return speed.total ?? speed_floor;
+        }
+
+        const specialSpeed = speed.otherSpeeds?.find((s: any) => s.type === movementMode);
+        return specialSpeed?.total ?? speed_floor;
+    }
+
     static measurePath(actor: any, token: any, path: any[], movementMode: string) {
         const { distance } = (canvas.grid as any).measurePath(path, { token });
         const mode = movementMode || "stride";
-        const activeSpeed = ActorManager.getActiveSpeed(actor, mode) || 30;
+        const activeSpeed = MovementHistoryService.getActiveSpeed(actor, mode) || 30;
         const cost = Math.ceil(distance / activeSpeed);
         const isDifficult = this.checkDifficultTerrain(token, path);
         const label = this.getMovementLabel(distance, cost, mode, isDifficult);
@@ -119,7 +161,7 @@ export class MovementHistoryService {
     static getPathData(actor: ActorPF2e, tokenDoc: any, coordList: any[], mode: string) {
         const path = coordList.map(p => ({ x: p.x, y: p.y }));
         const { distance } = (canvas.grid as any).measurePath(path, { token: tokenDoc.object });
-        const activeSpeed = ActorManager.getActiveSpeed(actor, mode) || 30;
+        const activeSpeed = MovementHistoryService.getActiveSpeed(actor, mode) || 30;
         const cost = Math.ceil(distance / activeSpeed);
         const isDifficult = this.checkDifficultTerrain(tokenDoc.object, coordList);
         const label = this.getMovementLabel(distance, cost, mode, isDifficult);

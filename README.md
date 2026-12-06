@@ -10,15 +10,22 @@ the fun parts of combat - **destroying your enemies!**
 * **PF2e Rule Integration:**
     * **Dynamic Action Economy:** The action slot engine dynamically calculates capacity in real-time, safely managing complex condition overlaps (e.g., *Quickened* + *Slowed* + *Stunned*).
     * **Mid-Turn Condition Dynamics:** Applies or removes action constraints instantly when conditions like *Stunned* are added or removed mid-turn, instantly updating available reactions.
-    * **Feat Integration:** Automatically supports extra action and reaction slots from feats like *Combat Reflexes*, *Divine Reflexes*, *Esoteric Reflexes*, and *Tactical Reflexes*.
+    * **Feat Integration:** Automatically supports extra action and reaction slots from feats like *Combat Reflexes*, *Divine Reflexes*, *Esoteric Reflexes*, *Tactical Reflexes*, and *Reaction-Time*.
     * **Slowed/Stunned**: Automatically drains actions at turn start and decrements the Stunned condition per RAW.
 * **Multiple Attack Penalty (MAP) Tracking**: Tracks your current Multiple Attack Penalty (standard or agile) and displays it directly in the tracker interface.
 * **PF2E Token HUD Integration**: Seamlessly integrates with the Token HUD so you can view action pips directly on your selected tokens, keeping your eyes on the battlefield.
+* **Summons, Companions, Familiars, Eidolons & Mounts**:
+    * **Summoned Minions** (*PF2e Summons Assistant*): Indented beneath their summoner; automatically gain 2 actions when summoned and when Sustained.
+    * **Animal Companions** (*PF2e Companion Compendia*): Ownership-matched and indented beneath their owner; supports **Mature+** 1 free *Stride or Strike* action and RAW Command lockout.
+    * **Familiars** (core PF2e): Indented beneath their master; supports **Independent** (1 unrestricted free action if not Commanded, with RAW Command lockout).
+    * **Eidolons** (*PF2e Companion Compendia*): Shares the Summoner's 3+1 action pool, 1-reaction pool, MAP, and **Act Together** sequences.
+    * **Mounts** (*Rideable*): Indented beneath their rider with a Mounted badge; shares Multiple Attack Penalty (MAP) with the rider, automatically logs **Mount**/**Dismount** (1 action), suppresses duplicate movement charges on the rider, preserves Mature companion rules.
+    * **Token HUD Combat Exclusion**: Toggle individual companion/minion tokens out of or back into the current combat from the Token HUD.
 * **Complex Action Handling**: Support for complex activities with subordinate actions.
     * **Subordinate Actions:** Handles logic for things like Doctor's Visitation, tracking the Stride followed by your choice of healing skill (with varied cost)
     * **Interrupted Movement:** Supports advanced feats like Dual-Weapon Blitz. You can pause your Stride, resolve Strikes, and resume moving; the module tracks your total coordinate history against the system ruler to ensure you stay within your movement budget.
     * **Graceful Degradation:** If an activity is "broken" (e.g., moving too far during a complex action), the tracker automatically converts the movement to a standard action and notifies the user and GM via whisper (if set to receive these types of whispers).
-    * **Predictive Hover**: Forgot what step of a complex action you're on? Hover over the pips to see what’s expected next!
+    * **Predictive & Nested Hover:** Hover over complex action pips to see what step is expected next and view nested child actions.
 * **Smart Detection**: Distinguishes between a player simply linking a spell or item in chat versus actually clicking Cast/Use.
 * **Undo & Reroll Protection**: Automatically refunds actions if a chat message is deleted or a movement is undone (Ctrl+Z). Corrects the log when system rerolls are used.
 * **Enhanced Undo:** When an action is removed or undone in the tracker, it attempts to roll back changes made:
@@ -36,6 +43,7 @@ the fun parts of combat - **destroying your enemies!**
 * **Left-Click:** Jump directly to the chat card that generated the action.
 * **Right-Click:** Manually remove a pip (perfect for accidental clicks).
 * **Manual Button:** A dedicated button to add actions for unique edge cases.
+* **Minion/Companion Grant Button (⚡):** Manually grant or revoke 2 actions on a minion/companion row.
 
 
 ## Installation
@@ -43,12 +51,23 @@ Requires the following modules:
 * [lib-wrapper](https://foundryvtt.com/packages/libWrapper)
 * [socketlib](https://foundryvtt.com/packages/socketlib)
 
+Optional / Recommended modules for companion features:
+* [PF2e Summons Assistant](https://foundryvtt.com/packages/pf2e-summons-assistant) *(required for Summoned Minion tracking)*
+* [PF2e Companion Compendia](https://foundryvtt.com/packages/pf2e-animal-companions) *(required for Animal Companion & Eidolon tracking)*
+* [Rideable](https://foundryvtt.com/packages/Rideable) *(required for Mount tracking)*
+
 ## Settings
 * **UI Integration:**
     * **Show Core Combat Tracker UI:** Display action tracking controls directly inside the native Foundry combat tracker.
     * **Show PF2e HUD Tracker UI:** Display action tracking controls in the PF2e Token HUD tracker when that module is active.
 * **Whisper Alerts:** Configure automated whispers for overspending actions/reactions, underspending (ending turns with actions left), reminders to Sustain spells (default on), breaking complex actions, and undo warnings.
+* **Summons & Companions:**
+    * **Track Summoned Minions (PF2e Summons Assistant):** Track summoned minions beneath their summoner.
+    * **Track Animal Companions (PF2e Companion Compendia):** Track player-owned animal companions beneath their owner.
+    * **Track Eidolons (PF2e Companion Compendia):** Track Summoner Eidolons in the Summoner's shared pool.
+    * **Track Familiars:** Track player-owned familiars (including *Independent*) beneath their master.
+    * **Track Mounts (Rideable):** Track mounted creatures beneath their rider and suppress duplicate rider movement charges.
 * **Advanced Features:**
     * **Enhanced Undo:** Automatically revert system resource mutations (HP, Spell Slots, Focus Points, Consumables, and Hero Points) when an action is undone.
     * **Alert on Manual Undo Cleanup:** When Enhanced Undo is disabled, whispers a helpful checklist of resources to manually check/revert to the GM rather than deleting rolls and chat cards.
-* **Debug Mode:** Verbose logging for troubleshooting complex action triggers.
+    * **Debug Mode:** Verbose logging in the browser console (`F12`) for troubleshooting action detection, movement, and companion tracking.

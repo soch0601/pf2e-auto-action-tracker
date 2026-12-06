@@ -1,5 +1,5 @@
-import { SCOPE } from "../../globals.ts";
 import type { ICompanionHandler } from "../ICompanionHandler.ts";
+import { isEligibleWithFreeActionLockout } from "../handlerUtils.ts";
 import {
     detectOwner,
     isAnimalCompanionControlledByCombatant,
@@ -13,6 +13,7 @@ import {
  */
 export class AnimalCompanionHandler implements ICompanionHandler {
     readonly id = "animal-companion";
+    readonly restrictDefaultActionToStrideOrStrike = true;
 
     isEnabled(): boolean {
         return isAnimalCompanionsTrackingEnabled();
@@ -37,13 +38,7 @@ export class AnimalCompanionHandler implements ICompanionHandler {
     }
 
     isEligibleToBeCommanded(combatant: any, isAlreadyCommanded: boolean): boolean {
-        if (!combatant || isAlreadyCommanded) return false;
-        if (this.getDefaultActions(combatant) === 1) {
-            const log = (combatant.getFlag?.(SCOPE, "log") as any[]) || [];
-            const spentFreeAction = log.some(e => e && e.type !== "reaction" && e.category !== "system" && e.msgId !== "System");
-            if (spentFreeAction) return false;
-        }
-        return true;
+        return isEligibleWithFreeActionLockout(combatant, this.getDefaultActions(combatant), isAlreadyCommanded);
     }
 
     onCombatStart(combat: any, tokenDocs: any[]): void {
