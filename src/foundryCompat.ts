@@ -1,7 +1,7 @@
 import { SummonManager, MINION_ID_PREFIX } from "./summons/index.ts";
-import { getActiveGM, isCurrentUserActiveGM, getCombatants, findCombatant } from "./combatantHelpers.ts";
-
-export { getActiveGM, isCurrentUserActiveGM, getCombatants, findCombatant };
+import { getCombatants, findCombatant } from "./combatantHelpers.ts";
+export { getActiveGM, isCurrentUserActiveGM } from "./combatantHelpers.ts";
+export { getCombatants, findCombatant };
 
 export function getOpenApplications(): any[] {
     const legacyWindows = Object.values((ui as any).windows ?? {});

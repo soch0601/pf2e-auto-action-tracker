@@ -393,52 +393,55 @@ Hooks.on("updateCombat", async (combat: EncounterPF2e, updateData: any, options:
 
 Hooks.on("updateItem", (item: any, update: any) => ItemManager.handleUpdateItem(item, update));
 
+function handleRideableTokenUpdate(tokenDoc: any, update: any): void {
+    if (!SummonManager.isMountsEnabled() || !hasRideableRidersUpdate(update)) return;
+    if (!(game as any).combat?.active) return;
+
+    (ui as any).combat?.render?.();
+    if (!isCurrentUserActiveGM()) return;
+
+    const { addedCombatants, removedCombatants } = diffRideableRidersUpdate(tokenDoc, game.combat);
+    const handleMountChange = (riderCombatant: any, isMount: boolean) => {
+        const riderTokenId = riderCombatant.tokenId ?? riderCombatant.token?.id;
+        const riderTokenDoc = riderCombatant.token ?? riderCombatant.tokenDoc;
+        if (riderTokenId) {
+            if (!isMount && riderTokenDoc) {
+                const history = riderTokenDoc._movementHistory || [];
+                const rawHistoryDist = history.length > 1
+                    ? ((canvas as any)?.grid?.measurePath?.(history.map((p: any) => ({ x: p.x, y: p.y })))?.distance ?? 0)
+                    : 0;
+                const tokenMovePrefix = `move-${riderTokenId}-`;
+                const recordedDist = ActionManager.getFlattenedActions(riderCombatant)
+                    .filter((a: any) => MovementManager.isMoveAction(a.msgId) && a.msgId.startsWith(tokenMovePrefix))
+                    .reduce((acc: number, a: any) => acc + (a.distance ?? 0), 0);
+                MovementHistoryService.setIgnoredDistance(riderTokenId, Math.max(0, rawHistoryDist - recordedDist));
+            }
+            MovementHistoryService.broadcastReset(riderTokenId);
+            MovementHistoryService.resetCapturedHistory(riderTokenId);
+        }
+        if (!SummonManager.isActiveTurnForCombatant(game.combat, riderCombatant)) return;
+        const kind = isMount ? "mount" : "dismount";
+        void enqueueAction(riderCombatant.id, async () => {
+            await ActionManager.addAction(riderCombatant, {
+                msgId: `${kind}-${tokenDoc.id}-${Date.now()}`,
+                label: isMount ? "Mount" : "Dismount",
+                slug: kind,
+                category: "move",
+                cost: 1,
+                type: "action",
+                isQuickenedEligible: false,
+                linkedMessages: []
+            });
+        });
+    };
+    for (const riderCombatant of addedCombatants) handleMountChange(riderCombatant, true);
+    for (const riderCombatant of removedCombatants) handleMountChange(riderCombatant, false);
+}
+
 Hooks.on("updateToken", (tokenDoc: any, update: any, options: any, userId: string) => {
     if (!isReady) return;
 
-    if (SummonManager.isMountsEnabled() && hasRideableRidersUpdate(update)) {
-        if ((game as any).combat?.active) {
-            (ui as any).combat?.render?.();
-            if (isCurrentUserActiveGM()) {
-                const { addedCombatants, removedCombatants } = diffRideableRidersUpdate(tokenDoc, game.combat);
-                const handleMountChange = (riderCombatant: any, isMount: boolean) => {
-                    const riderTokenId = riderCombatant.tokenId ?? riderCombatant.token?.id;
-                    const riderTokenDoc = riderCombatant.token ?? riderCombatant.tokenDoc;
-                    if (riderTokenId) {
-                        if (!isMount && riderTokenDoc) {
-                            const history = riderTokenDoc._movementHistory || [];
-                            const rawHistoryDist = history.length > 1
-                                ? ((canvas as any)?.grid?.measurePath?.(history.map((p: any) => ({ x: p.x, y: p.y })))?.distance ?? 0)
-                                : 0;
-                            const tokenMovePrefix = `move-${riderTokenId}-`;
-                            const recordedDist = ActionManager.getFlattenedActions(riderCombatant)
-                                .filter((a: any) => MovementManager.isMoveAction(a.msgId) && a.msgId.startsWith(tokenMovePrefix))
-                                .reduce((acc: number, a: any) => acc + (a.distance ?? 0), 0);
-                            MovementHistoryService.setIgnoredDistance(riderTokenId, Math.max(0, rawHistoryDist - recordedDist));
-                        }
-                        MovementHistoryService.broadcastReset(riderTokenId);
-                        MovementHistoryService.resetCapturedHistory(riderTokenId);
-                    }
-                    if (!SummonManager.isActiveTurnForCombatant(game.combat, riderCombatant)) return;
-                    const kind = isMount ? "mount" : "dismount";
-                    enqueueAction(riderCombatant.id, async () => {
-                        await ActionManager.addAction(riderCombatant, {
-                            msgId: `${kind}-${tokenDoc.id}-${Date.now()}`,
-                            label: isMount ? "Mount" : "Dismount",
-                            slug: kind,
-                            category: "move",
-                            cost: 1,
-                            type: "action",
-                            isQuickenedEligible: false,
-                            linkedMessages: []
-                        });
-                    });
-                };
-                for (const riderCombatant of addedCombatants) handleMountChange(riderCombatant, true);
-                for (const riderCombatant of removedCombatants) handleMountChange(riderCombatant, false);
-            }
-        }
-    }
+    handleRideableTokenUpdate(tokenDoc, update);
 
     // If a tracked summon's flags or name/texture updated, re-render the combat tracker so its pips update
     if (SummonManager.isEnabled() && (update.flags?.[SCOPE] || update.name || update.hidden !== undefined)) {

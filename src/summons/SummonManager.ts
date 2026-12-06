@@ -765,6 +765,7 @@ export class SummonManager {
         if (!controllerCombatant || this.isMinion(controllerCombatant)) return;
 
         const minions = this.getSummonedMinionsForCombatant(controllerCombatant, combat);
+        const updates: Promise<any>[] = [];
         for (const minion of minions) {
             if (this.getGrantedRestriction(minion) !== "stride") continue;
             const grantedByMsgId = minion.getFlag?.(SCOPE, "grantedByMsgId");
@@ -777,11 +778,12 @@ export class SummonManager {
                 .reduce((sum, e) => sum + (typeof e.cost === "number" ? e.cost : 0), 0);
 
             if (spentActions < granted) {
-                await minion.update({
+                updates.push(minion.update({
                     [`flags.${SCOPE}.grantedActions`]: Math.max(0, spentActions)
-                });
+                }));
             }
         }
+        await Promise.all(updates);
     }
 
     /**

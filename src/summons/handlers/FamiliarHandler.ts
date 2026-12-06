@@ -26,7 +26,7 @@ export class FamiliarHandler implements ICompanionHandler {
         return isFamiliarControlledByCombatant(actor, controllerCombatant, combat, tokenDoc);
     }
 
-    findController(actor: any, combat: any, tokenDoc?: any): any | undefined {
+    findController(actor: any, combat: any, tokenDoc?: any): any {
         if (!this.matchesActor(actor, tokenDoc) || !combat) return undefined;
         return findFamiliarController(actor, combat);
     }

@@ -13,7 +13,7 @@ export function isFamiliarsTrackingEnabled(): boolean {
  * Checks if an actor is a PF2e Familiar (`actor.type === "familiar"`).
  */
 export function isFamiliarActor(actor: any): boolean {
-    return Boolean(actor && actor.type === "familiar");
+    return actor?.type === "familiar";
 }
 
 /**
@@ -24,6 +24,14 @@ export function isEligibleFamiliarActor(actor: any, _tokenDoc?: any): boolean {
     return isFamiliarActor(actor);
 }
 
+function getActorItems(actor: any): any[] {
+    const itemsRaw = actor?.items;
+    if (Array.isArray(itemsRaw)) return itemsRaw;
+    if (itemsRaw?.contents) return itemsRaw.contents;
+    if (typeof itemsRaw?.values === "function") return Array.from(itemsRaw.values());
+    return [];
+}
+
 /**
  * Determines whether a Familiar has the Independent ability, which grants
  * 1 free action at the start of its master's turn if not Commanded.
@@ -31,12 +39,7 @@ export function isEligibleFamiliarActor(actor: any, _tokenDoc?: any): boolean {
 export function isIndependentFamiliar(actor: any): boolean {
     if (!actor) return false;
 
-    const itemsRaw = actor.items;
-    const items: any[] = Array.isArray(itemsRaw)
-        ? itemsRaw
-        : (itemsRaw?.contents ?? (typeof itemsRaw?.values === "function" ? Array.from(itemsRaw.values()) : []));
-
-    for (const item of items) {
+    for (const item of getActorItems(actor)) {
         if (!item) continue;
         const itemType = item.type;
         if (itemType && itemType !== "action" && itemType !== "feat" && itemType !== "feature" && itemType !== "effect") {
@@ -57,7 +60,7 @@ export function isIndependentFamiliar(actor: any): boolean {
  * Finds the controlling combatant for a Familiar in `combat`.
  * Checks PF2e's native `actor.master` reference first, then falls back to `detectOwner()`.
  */
-export function findFamiliarController(actor: any, combat?: any): any | undefined {
+export function findFamiliarController(actor: any, combat?: any): any {
     if (!isFamiliarActor(actor)) return undefined;
     const activeCombat = combat ?? (globalThis as any).game?.combat;
     if (!activeCombat) return undefined;

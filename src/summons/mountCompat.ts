@@ -57,7 +57,7 @@ function getSceneTokenDocsForMount(combat?: any): any[] {
 /**
  * Finds the rider combatant in `combat` currently riding `mountTokenDoc` via Rideable.
  */
-export function findRiderCombatantForMount(mountTokenDoc: any, combat?: any): any | undefined {
+export function findRiderCombatantForMount(mountTokenDoc: any, combat?: any): any {
     const riderIds = getRideableRiderIds(mountTokenDoc);
     if (riderIds.length === 0) return undefined;
 
@@ -154,7 +154,7 @@ export function capturePrevRideableRiders(tokenDoc: any): void {
     prevRideableRidersMap.set(tokenDoc.id, getRideableRiderIds(tokenDoc));
 }
 
-function findCombatantByRiderId(riderId: string, mountTokenDoc: any, combat?: any): any | undefined {
+function findCombatantByRiderId(riderId: string, mountTokenDoc: any, combat?: any): any {
     const activeCombat = combat ?? (globalThis as any).game?.combat;
     if (!activeCombat) return undefined;
     const combatants = getCombatants(activeCombat);

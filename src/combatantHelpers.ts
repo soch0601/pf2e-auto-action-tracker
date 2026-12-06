@@ -1,4 +1,4 @@
-export function getActiveGM(): any | undefined {
+export function getActiveGM(): any {
     const users = game.users as any;
     return users?.activeGM ?? users?.find?.((u: any) => u.active && u.isGM);
 }
@@ -24,6 +24,6 @@ export function getCombatants(combat?: any): any[] {
 /**
  * Safely find a combatant in a combat collection using a predicate.
  */
-export function findCombatant(combat: any, predicate: (combatant: any) => boolean): any | undefined {
+export function findCombatant(combat: any, predicate: (combatant: any) => boolean): any {
     return getCombatants(combat).find(predicate);
 }

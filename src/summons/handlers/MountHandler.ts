@@ -31,7 +31,7 @@ export class MountHandler implements ICompanionHandler {
         return isMountControlledByCombatant(actor, controllerCombatant, combat, tokenDoc);
     }
 
-    findController(actor: any, combat: any, tokenDoc?: any): any | undefined {
+    findController(actor: any, combat: any, tokenDoc?: any): any {
         if (!this.matchesActor(actor, tokenDoc) || !combat) return undefined;
         return findRiderCombatantForMount(tokenDoc, combat);
     }

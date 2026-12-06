@@ -268,6 +268,24 @@ export class TrackerPipRenderer {
         }
     }
 
+    private static getGrantButtonTooltip(
+        defaultActions: number,
+        isCommanded: boolean,
+        hasStrideStrikeRestriction: boolean
+    ): string {
+        if (isCommanded) {
+            return defaultActions === 1
+                ? "Companion Commanded (2 Actions) — Click to revoke to 1"
+                : "Minion Commanded (2 Actions) — Click to revoke";
+        }
+        if (defaultActions === 1) {
+            return hasStrideStrikeRestriction
+                ? "Mature Companion (1 Free Action) — Click to Command (2 Actions)"
+                : "Independent Familiar (1 Free Action) — Click to Command (2 Actions)";
+        }
+        return "Grant 2 Minion Actions (Command / Free Sustain)";
+    }
+
     /**
      * Renders the action control button (either finish complex action or add manual action),
      * plus a grant/command toggle button on summoned minion rows.
@@ -281,17 +299,7 @@ export class TrackerPipRenderer {
             const grantBtn = document.createElement("span");
             grantBtn.className = `action-icon grant-button tracker-tooltip ${isCommanded ? 'granted' : ''}`;
             const hasStrideStrikeRestriction = SummonManager.hasStrideOrStrikeDefaultRestriction(combatant);
-            if (isCommanded) {
-                grantBtn.dataset.tooltip = defaultActions === 1
-                    ? "Companion Commanded (2 Actions) — Click to revoke to 1"
-                    : "Minion Commanded (2 Actions) — Click to revoke";
-            } else {
-                grantBtn.dataset.tooltip = defaultActions === 1
-                    ? (hasStrideStrikeRestriction
-                        ? "Mature Companion (1 Free Action) — Click to Command (2 Actions)"
-                        : "Independent Familiar (1 Free Action) — Click to Command (2 Actions)")
-                    : "Grant 2 Minion Actions (Command / Free Sustain)";
-            }
+            grantBtn.dataset.tooltip = this.getGrantButtonTooltip(defaultActions, isCommanded, hasStrideStrikeRestriction);
             grantBtn.dataset.combatantId = c.id;
             grantBtn.innerHTML = '<i class="fas fa-bolt"></i>';
             actionLine.appendChild(grantBtn);

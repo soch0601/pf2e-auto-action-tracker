@@ -235,6 +235,17 @@ export class CombatUIManager {
         return { container, overflowCount };
     }
 
+    private static getLockedPipTooltip(combatant: CombatantPF2e, isMinion: boolean): string | undefined {
+        if (!isMinion) return undefined;
+        if (SummonManager.getGrantedRestriction(combatant) === "stride") {
+            return "Action Expired — Cavalier's Charge finished";
+        }
+        if (!SummonManager.isMinionCommanded(combatant) && !SummonManager.isEligibleToBeCommanded(combatant)) {
+            return "Locked — Free action already spent this turn";
+        }
+        return undefined;
+    }
+
     private static buildActionLineDom(params: {
         combatant: CombatantPF2e;
         isCompact: boolean;
@@ -263,14 +274,7 @@ export class CombatUIManager {
             hasRenderedOverspent: false
         };
 
-        let lockedTooltip: string | undefined;
-        if (isMinion) {
-            if (SummonManager.getGrantedRestriction(combatant) === "stride") {
-                lockedTooltip = "Action Expired — Cavalier's Charge finished";
-            } else if (!SummonManager.isMinionCommanded(combatant) && !SummonManager.isEligibleToBeCommanded(combatant)) {
-                lockedTooltip = "Locked — Free action already spent this turn";
-            }
-        }
+        const lockedTooltip = this.getLockedPipTooltip(combatant, isMinion);
 
         for (let i = 0; i < pipsToRender.length; i++) {
             const pip = pipsToRender[i];

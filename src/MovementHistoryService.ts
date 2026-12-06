@@ -129,7 +129,7 @@ export class MovementHistoryService {
         const movement = system.movement;
         const landTypes = new Set(["stride", "land", "walk", "travel"]);
 
-        if (movement && movement.speeds) {
+        if (movement?.speeds) {
             const typeKey = landTypes.has(movementMode) ? "land" : movementMode;
             const targetSpeed = movement.speeds[typeKey];
             return targetSpeed?.value || speed_floor;

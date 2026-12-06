@@ -192,6 +192,23 @@ export class ActorManager {
         return slots;
     }
 
+    private static canFillBaseSlot(
+        logEntry: ActionLogEntry,
+        grantedRestriction: "stride" | undefined,
+        isUncommandedMatureCompanion: boolean
+    ): boolean {
+        if (grantedRestriction === "stride") {
+            if (logEntry.type === 'system' || logEntry.msgId === 'System') return true;
+            return (logEntry.slug?.toLowerCase() || "") === 'stride';
+        }
+        if (isUncommandedMatureCompanion) {
+            if (logEntry.type === 'system' || logEntry.msgId === 'System') return true;
+            const slug = logEntry.slug?.toLowerCase() || "";
+            return Boolean(logEntry.isQuickenedEligible || slug === 'stride' || slug === 'strike');
+        }
+        return true;
+    }
+
     /**
      * Calculates which logged actions consume which slots, returning both the filled slots and any overspent actions.
      */
@@ -220,17 +237,7 @@ export class ActorManager {
                 const slotIndex = slots.findIndex(s => {
                     if (s.spentBy) return false;
                     if (s.isBase) {
-                        if (grantedRestriction === "stride") {
-                            if (logEntry.type === 'system' || logEntry.msgId === 'System') return true;
-                            const slug = logEntry.slug?.toLowerCase() || "";
-                            return slug === 'stride';
-                        }
-                        if (isUncommandedMatureCompanion) {
-                            if (logEntry.type === 'system' || logEntry.msgId === 'System') return true;
-                            const slug = logEntry.slug?.toLowerCase() || "";
-                            return Boolean(logEntry.isQuickenedEligible || slug === 'stride' || slug === 'strike');
-                        }
-                        return true;
+                        return this.canFillBaseSlot(logEntry, grantedRestriction, isUncommandedMatureCompanion);
                     }
                     if (logEntry.type === 'system' || logEntry.msgId === 'System') return true;
 
