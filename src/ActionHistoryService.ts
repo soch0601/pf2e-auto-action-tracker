@@ -388,17 +388,31 @@ function shouldIncludeEntry(
     return true;
 }
 
+interface EntryRenderInput {
+    entry: ActionLogEntry;
+    depth: number;
+    parentLog: readonly ActionLogEntry[];
+    ownerCombatantId: string;
+    sequenceLabel: string;
+    fallbackActorId: string | undefined;
+    fallbackActorName: string | undefined;
+    fallbackActorImg: string | undefined;
+}
+
 function createHistoryDisplayItem(
-    entry: ActionLogEntry,
-    depth: number,
-    parentLog: readonly ActionLogEntry[],
-    ownerCombatantId: string,
-    sequenceLabel: string,
-    fallbackActorId: string | undefined,
-    fallbackActorName: string | undefined,
-    fallbackActorImg: string | undefined,
+    node: EntryRenderInput,
     ctx: HistoryBuildContext
 ): HistoryDisplayItem {
+    const {
+        entry,
+        depth,
+        parentLog,
+        ownerCombatantId,
+        sequenceLabel,
+        fallbackActorId,
+        fallbackActorName,
+        fallbackActorImg
+    } = node;
     const ownerFlags = ctx.slotFlagsByOwner.get(ownerCombatantId);
     const { costType, actionCount } = getEntryCostMetadata(entry, parentLog);
     const isSystem = entry.type === "system" || entry.msgId === "System";
@@ -445,47 +459,32 @@ function createHistoryDisplayItem(
 
 function appendEntryTree(
     items: HistoryDisplayItem[],
-    entry: ActionLogEntry,
-    depth: number,
-    parentLog: readonly ActionLogEntry[],
-    ownerCombatantId: string,
-    sequenceLabel: string,
-    fallbackActorId: string | undefined,
-    fallbackActorName: string | undefined,
-    fallbackActorImg: string | undefined,
+    node: EntryRenderInput,
     ctx: HistoryBuildContext
 ): void {
-    const displayItem = createHistoryDisplayItem(
-        entry,
-        depth,
-        parentLog,
-        ownerCombatantId,
-        sequenceLabel,
-        fallbackActorId,
-        fallbackActorName,
-        fallbackActorImg,
-        ctx
-    );
+    const displayItem = createHistoryDisplayItem(node, ctx);
     items.push(displayItem);
 
-    const childActions = entry.ComplexActionState?.orderedActivityChildActions;
+    const childActions = node.entry.ComplexActionState?.orderedActivityChildActions;
     if (!childActions || childActions.length === 0) return;
 
     for (const child of childActions) {
         const childActorId = child.actorId ?? displayItem.actorId;
-        if (!shouldIncludeEntry(child, ownerCombatantId, childActorId, ctx)) {
+        if (!shouldIncludeEntry(child, node.ownerCombatantId, childActorId, ctx)) {
             continue;
         }
         appendEntryTree(
             items,
-            child,
-            depth + 1,
-            childActions,
-            ownerCombatantId,
-            "",
-            displayItem.actorId,
-            displayItem.actorName,
-            displayItem.actorImg,
+            {
+                entry: child,
+                depth: node.depth + 1,
+                parentLog: childActions,
+                ownerCombatantId: node.ownerCombatantId,
+                sequenceLabel: "",
+                fallbackActorId: displayItem.actorId,
+                fallbackActorName: displayItem.actorName,
+                fallbackActorImg: displayItem.actorImg
+            },
             ctx
         );
     }
@@ -599,14 +598,16 @@ export function buildChronologicalHistory(
         topSequence++;
         appendEntryTree(
             items,
-            item.entry,
-            0,
-            item.parentLog,
-            item.ownerCombatantId,
-            `${topSequence}.`,
-            item.fallbackActorId,
-            item.fallbackActorName,
-            item.fallbackActorImg,
+            {
+                entry: item.entry,
+                depth: 0,
+                parentLog: item.parentLog,
+                ownerCombatantId: item.ownerCombatantId,
+                sequenceLabel: `${topSequence}.`,
+                fallbackActorId: item.fallbackActorId,
+                fallbackActorName: item.fallbackActorName,
+                fallbackActorImg: item.fallbackActorImg
+            },
             ctx
         );
     }
