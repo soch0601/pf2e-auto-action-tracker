@@ -281,7 +281,9 @@ export class ComplexActionFormatter {
             );
             if (involvedRoles.size > 1) {
                 const roleName = state?.actorNames?.[leaf.actorRole]
-                    ?? (leaf.actorRole === 'eidolon' ? 'Eidolon' : 'Summoner');
+                    ?? (leaf.actorRole === 'eidolon'
+                        ? 'Eidolon'
+                        : (leaf.actorRole === 'companion' ? 'Companion' : 'Summoner'));
                 return `${baseName}: ${roleName}`;
             }
         }

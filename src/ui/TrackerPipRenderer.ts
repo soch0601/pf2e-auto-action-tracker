@@ -1,8 +1,10 @@
 import type { ActionLogEntry } from "../ActionLogTypes.ts";
 import { getForceBarrageInfo } from "../ActionLogTypes.ts";
 import { ActionManager } from "../ActionManager.ts";
+import { buildChronologicalHistory, buildHistoryTooltipHtml } from "../ActionHistoryService.ts";
 import { ComplexActionEngine } from "../complexActions/ComplexActionEngine.ts";
 import { SummonManager } from "../summons/index.ts";
+import { ChatMessageService } from "../chat/ChatMessageService.ts";
 import type { CombatantPF2e } from "module-helpers";
 
 export interface PipRenderModel {
@@ -133,7 +135,7 @@ export class TrackerPipRenderer {
 
         const entry = pip.entry;
         const message = game.messages.get(entry.msgId || "");
-        const canSeeMessage = this.canCurrentUserSeeMessage(message);
+        const canSeeMessage = ChatMessageService.canCurrentUserSeeMessage(message);
         const iconChar = this.getSpentPipIconChar(pip, entry, pipsToRender);
 
         const span = document.createElement("span");
@@ -207,17 +209,6 @@ export class TrackerPipRenderer {
         span.dataset.tooltip = tooltip;
         span.textContent = "A";
         actionLine.appendChild(span);
-    }
-
-    private static canCurrentUserSeeMessage(message: any): boolean {
-        if (!message) return true;
-
-        const userId = game.user?.id;
-        const isGM = !!game.user?.isGM;
-        const isAuthor = message.author?.id === userId;
-        const isWhisperedToMe = message.whisper.includes(userId || "");
-
-        return isGM || isAuthor || isWhisperedToMe || (message.whisper.length === 0 && !message.blind);
     }
 
     private static getSpentPipIconChar(pip: PipRenderModel, entry: ActionLogEntry, pipsToRender: PipRenderModel[]): string {
@@ -332,6 +323,35 @@ export class TrackerPipRenderer {
             addBtn.innerHTML = '<i class="fas fa-plus-circle"></i>';
             actionLine.appendChild(addBtn);
         }
+    }
+
+    /**
+     * Renders the chronological action history scroll button at the far right of the Actions row.
+     */
+    static renderHistoryButton(combatant: CombatantPF2e, actionLine: HTMLElement) {
+        const c = combatant as any;
+        const historyItems = buildChronologicalHistory(combatant, {
+            canSeeMessage: (msgId) => ChatMessageService.canCurrentUserSeeMessage(msgId)
+        });
+
+        const historyBtn = document.createElement("span");
+        historyBtn.className = `action-icon history-button tracker-tooltip ${historyItems.length > 0 ? "has-entries" : ""}`.trim();
+        historyBtn.dataset.tooltip = buildHistoryTooltipHtml(historyItems, "DOWN");
+        historyBtn.dataset.tooltipDirection = "DOWN";
+        historyBtn.dataset.combatantId = c.id;
+        historyBtn.innerHTML = '<i class="fas fa-scroll"></i>';
+
+        historyBtn.addEventListener("pointerover", () => {
+            if (typeof window === "undefined" || typeof historyBtn.getBoundingClientRect !== "function") return;
+            const rect = historyBtn.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom;
+            const neededBelow = Math.max(44, historyItems.length * 20 + 20) + 24;
+            const direction: "UP" | "DOWN" = (spaceBelow < neededBelow && rect.top > spaceBelow) ? "UP" : "DOWN";
+            historyBtn.dataset.tooltipDirection = direction;
+            historyBtn.dataset.tooltip = buildHistoryTooltipHtml(historyItems, direction);
+        });
+
+        actionLine.appendChild(historyBtn);
     }
 
     /**

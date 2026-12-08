@@ -1,12 +1,24 @@
 import type { ActiveActivityState, ActionModifier } from "./complexActions/types.d.ts";
 
+export interface ActionTurnContext {
+    activeActorName?: string;
+    round?: number;
+}
+
 export interface ActionLogEntry {
+    id?: string;
     cost: number | ((entry: ActionLogEntry) => number);
+    costType?: 'action' | 'free' | 'reaction';
+    actionCount?: 0 | 1 | 2 | 3;
     msgId: string;
     label: string;
     type: 'action' | 'reaction' | 'system' | 'bonus';
     slug?: string;
     isQuickenedEligible: boolean;
+    isBonusAction?: boolean;
+    isOverspend?: boolean;
+    round?: number;
+    turnContext?: ActionTurnContext;
     isMapRelevant?: boolean;
     mapProfile?: "standard" | "agile";
     actionModifiers?: ActionModifier[];
@@ -22,7 +34,10 @@ export interface ActionLogEntry {
     createdEffects?: string[]; // UUIDs of created effects
     spentHeroPoint?: boolean;
     isEidolon?: boolean;
+    isCompanion?: boolean;
     actorId?: string;
+    actorName?: string;
+    seq?: number;
 }
 
 export interface SpellSlotUsage {

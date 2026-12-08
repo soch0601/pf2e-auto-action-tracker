@@ -1,6 +1,6 @@
 import { ActionManager } from "./ActionManager";
 import { SettingsManager } from "./SettingsManager";
-import { CombatUIManager, TokenHudManager } from "./ui";
+import { ActionHistoryApp, CombatUIManager, TokenHudManager } from "./ui";
 import { ItemManager } from "./items/ItemManager";
 import { ChatManager } from "./chat/ChatManager";
 import { ActorManager } from "./ActorManager";
@@ -176,6 +176,8 @@ Hooks.on("deleteCombat", async (combat: EncounterPF2e) => {
         pf2eHudObserver = undefined;
         pf2eHudObservedCombatId = undefined;
     }
+
+    void ActionHistoryApp.closeAll();
 
     if (!isCurrentUserActiveGM()) return;
 
@@ -371,9 +373,13 @@ Hooks.on("updateCombat", async (combat: EncounterPF2e, updateData: any, options:
     if (!isReady) return;
     const g = game as unknown as Game;
 
+    const isTurnChange = "turn" in updateData || "round" in updateData;
+    if (isTurnChange && combat.started) {
+        ActionHistoryApp.refreshAll();
+    }
+
     if (!isCurrentUserActiveGM()) return;
 
-    const isTurnChange = "turn" in updateData || "round" in updateData;
     if (!isTurnChange || !combat.started) return;
 
     const prev = combat.previous;
@@ -388,6 +394,17 @@ Hooks.on("updateCombat", async (combat: EncounterPF2e, updateData: any, options:
 
         const currentCombatant = combat.combatant as unknown as CombatantPF2e;
         if (currentCombatant) await ActionManager.handleStartOfTurn(currentCombatant);
+    }
+});
+
+Hooks.on("updateCombatant", (combatant: any, updateData: any) => {
+    if (!isReady) return;
+    if (updateData?.flags?.[SCOPE] || updateData?.name || updateData?.img) {
+        ActionHistoryApp.refreshForCombatant(combatant?.id);
+        // Also refresh any open Eidolon/minion history if needed, or all if flags changed
+        if (SummonManager.isEnabled() && updateData?.flags?.[SCOPE]) {
+            ActionHistoryApp.refreshAll();
+        }
     }
 });
 
@@ -448,6 +465,7 @@ Hooks.on("updateToken", (tokenDoc: any, update: any, options: any, userId: strin
         if ((game as any).combat?.active) {
             (ui as any).combat?.render?.();
         }
+        ActionHistoryApp.refreshAll();
     }
 
     if (game.user?.id !== userId) return;

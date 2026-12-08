@@ -19,6 +19,44 @@ import { SummonManager } from "./summons/index.ts";
 
 export class ActionManager {
     private static writeQueues = new Map<string, Promise<any>>();
+    private static seqHighWaterMark = new Map<string, number>();
+
+    private static getMaxSeqInLog(entries: readonly ActionLogEntry[] | undefined): number {
+        if (!entries || entries.length === 0) return 0;
+        let max = 0;
+        for (const entry of entries) {
+            if (typeof entry.seq === "number" && entry.seq > max) {
+                max = entry.seq;
+            }
+            const children = entry.ComplexActionState?.orderedActivityChildActions;
+            if (children && children.length > 0) {
+                const childMax = this.getMaxSeqInLog(children);
+                if (childMax > max) max = childMax;
+            }
+        }
+        return max;
+    }
+
+    static getNextSequence(combatant: CombatantPF2e): number {
+        const c = combatant as any;
+        const master = c?.controllerCombatant ?? this.resolvePoolCombatant(combatant);
+        const m = master as any;
+        const masterId = m?.id || m?.actorId || "default";
+
+        let maxSeq = this.getMaxSeqInLog(DBManager.getLog(master));
+        const minionsMap = m?.getFlag?.(SCOPE, "minions") ?? m?.flags?.[SCOPE]?.minions;
+        if (minionsMap && typeof minionsMap === "object") {
+            for (const subData of Object.values(minionsMap) as any[]) {
+                const subMax = this.getMaxSeqInLog(subData?.log);
+                if (subMax > maxSeq) maxSeq = subMax;
+            }
+        }
+
+        const highWater = this.seqHighWaterMark.get(masterId) ?? 0;
+        const nextSeq = Math.max(maxSeq, highWater) + 1;
+        this.seqHighWaterMark.set(masterId, nextSeq);
+        return nextSeq;
+    }
 
     static getEntryCost(entry: ActionLogEntry, log?: readonly ActionLogEntry[]): number {
         return getEntryCost(entry, log);
@@ -134,11 +172,26 @@ export class ActionManager {
             MovementHistoryService.broadcastReset(tokenId);
         }
 
+        // Reset sequence high-water mark when turn history clears
+        if (c.id) {
+            this.seqHighWaterMark.delete(c.id);
+        }
+
         // 1. Logic call to ActorManager, but the ActionManager does the filing
         const isQuickened = ActorManager.getQuickenedState(combatant);
 
         // 2. Calculate drains using the combatant (which hasn't updated its flag yet, so we pass state)
         const { logEntries, actionsSpent, reactionsSpent } = this.calculateStartOfTurnDrains(combatant);
+        for (let i = 0; i < logEntries.length; i++) {
+            const seq = this.getNextSequence(combatant);
+            logEntries[i] = {
+                ...logEntries[i],
+                id: logEntries[i].id || logEntries[i].msgId,
+                seq,
+                actorId: logEntries[i].actorId ?? c.actorId ?? c.actor?.id ?? c.id,
+                actorName: logEntries[i].actorName ?? c.name ?? c.token?.name ?? c.actor?.name
+            };
+        }
 
         // 3. RAW Stunned Logic
         const stunnedCondition = actor.itemTypes.condition.find(c => c.slug === "stunned");
@@ -177,9 +230,17 @@ export class ActionManager {
                 if (SummonManager.sharesControllerPool(minion)) continue;
                 const minionQuickened = ActorManager.getQuickenedState(minion as any);
                 const defaultActions = SummonManager.getDefaultActions(minion);
-                const { logs: drainLogs, stunnedDecrement } = defaultActions > 0
+                const { logs: rawDrainLogs, stunnedDecrement } = defaultActions > 0
                     ? await SummonManager.applyTurnStartDrains(minion, defaultActions)
                     : { logs: [], stunnedDecrement: 0 };
+
+                const drainLogs = rawDrainLogs.map(entry => ({
+                    ...entry,
+                    id: entry.id || entry.msgId,
+                    seq: entry.seq ?? this.getNextSequence(minion as any),
+                    actorId: entry.actorId ?? minion.actorId ?? minion.actor?.id ?? minion.id,
+                    actorName: entry.actorName ?? minion.name ?? minion.tokenDoc?.name ?? minion.actor?.name
+                }));
 
                 await DBManager.updateLogs(minion as any, drainLogs, true, undefined, {
                     [`flags.${SCOPE}.isQuickenedSnapshot`]: minionQuickened,
@@ -224,6 +285,49 @@ export class ActionManager {
         // Stunned logic is removed from here because it's now handled at Start of Turn per RAW.
     }
 
+    private static enrichActionMetadata(
+        combatant: CombatantPF2e,
+        action: ActionLogEntry,
+        currentLog?: readonly ActionLogEntry[],
+        seqOverride?: number
+    ): ActionLogEntry {
+        const c = combatant as any;
+        const combat = (globalThis as any).game?.combat;
+        const round = typeof combat?.round === "number" ? combat.round : undefined;
+        const activeCombatant = combat?.combatant;
+        const activeActorName = activeCombatant?.name || activeCombatant?.token?.name || activeCombatant?.actor?.name || undefined;
+
+        const isReaction = action.type === 'reaction';
+        const rawCost = getEntryCost(action, currentLog);
+        const costType: 'action' | 'free' | 'reaction' = isReaction
+            ? 'reaction'
+            : (rawCost <= 0 ? 'free' : 'action');
+        const actionCount: 0 | 1 | 2 | 3 = costType === 'action'
+            ? (Math.min(3, Math.max(1, rawCost)) as 1 | 2 | 3)
+            : 0;
+
+        const isOutOfTurn = Boolean(activeCombatant && c?.id && activeCombatant.id !== c.id);
+        let turnContext = action.turnContext;
+        if (!turnContext && (isReaction || (costType === 'free' && isOutOfTurn)) && (round !== undefined || activeActorName)) {
+            turnContext = {
+                ...(activeActorName ? { activeActorName } : {}),
+                ...(round !== undefined ? { round } : {})
+            };
+        }
+
+        return {
+            ...action,
+            id: action.id || action.msgId,
+            seq: action.seq ?? seqOverride,
+            actorId: action.actorId ?? c?.actorId ?? c?.actor?.id ?? c?.id,
+            actorName: action.actorName ?? c?.name ?? c?.token?.name ?? c?.actor?.name,
+            costType: action.costType ?? costType,
+            actionCount: action.actionCount ?? actionCount,
+            round: action.round ?? round,
+            ...(turnContext ? { turnContext } : {})
+        };
+    }
+
     /**
      * Add a new ActionLogEntry to the action log for the current turn
      */
@@ -231,10 +335,12 @@ export class ActionManager {
         const poolTarget = this.resolvePoolCombatant(combatant);
         if (poolTarget !== combatant) {
             if (action.type !== 'system') {
+                const sub = combatant as any;
                 action = {
                     ...action,
                     isEidolon: true,
-                    actorId: action.actorId ?? (combatant as any).actorId ?? (combatant as any).actor?.id,
+                    actorId: action.actorId ?? sub.actorId ?? sub.actor?.id ?? sub.id,
+                    actorName: action.actorName ?? sub.name ?? sub.token?.name ?? sub.actor?.name ?? "Eidolon",
                     label: action.label.startsWith("Eidolon: ") ? action.label : `Eidolon: ${action.label}`
                 };
             }
@@ -248,16 +354,55 @@ export class ActionManager {
         }
 
         const tokenId = c.tokenId || c.token?.id;
+        const currentLog = [...DBManager.getLog(combatant)];
+        const nextSeq = action.seq ?? this.getNextSequence(combatant);
+        action = this.enrichActionMetadata(combatant, action, currentLog, nextSeq);
 
         if (action.type === 'system') {
-            const currentLog = [...DBManager.getLog(combatant)];
             currentLog.push(action);
             await DBManager.updateLogs(combatant, currentLog, false);
             return;
         }
 
-        const currentLog = [...DBManager.getLog(combatant)];
-        const incomingSlug = action.slug || (action.type === 'action' ? 'strike' : action.type);
+        let incomingSlug = action.slug || (action.type === 'action' ? 'strike' : action.type);
+        if (incomingSlug.replace(/['’]/g, "").toLowerCase() === "cavaliers-charge") {
+            incomingSlug = "cavalier's-charge";
+        }
+
+        // Cross-actor activity claiming (e.g., Cavalier's Charge mount Stride claimed into rider's open activity)
+        if (c.controllerCombatant && (c.isVirtualMinion || SummonManager.isMinion(combatant)) && !SummonManager.sharesControllerPool(combatant)) {
+            const controller = c.controllerCombatant;
+            const controllerLog = [...DBManager.getLog(controller)];
+            const openControllerEntry = controllerLog.find(e =>
+                e.ComplexActionState &&
+                !e.ComplexActionState.completedBy &&
+                Object.values(e.ComplexActionState.leaves).some(l => l.actorRole === 'companion' && !l.isClosed)
+            );
+            if (openControllerEntry && openControllerEntry.ComplexActionState) {
+                const companionAction: ActionLogEntry = {
+                    ...action,
+                    isCompanion: true,
+                    actorId: action.actorId ?? c.actorId ?? c.actor?.id ?? c.id,
+                    actorName: action.actorName ?? c.name ?? c.token?.name ?? c.actor?.name
+                };
+                const result = ComplexActionEngine.evaluate(openControllerEntry.ComplexActionState, {
+                    slug: incomingSlug,
+                    action: companionAction,
+                    cost: companionAction.cost,
+                    type: companionAction.category
+                }, controller);
+                if (result.claimed) {
+                    openControllerEntry.ComplexActionState = result.newState;
+                    openControllerEntry.label = ComplexActionFormatter.toString(result.newState);
+                    const overrideCost = ComplexActionEngine.getOverrideCost(result.newState);
+                    if (overrideCost !== undefined) {
+                        openControllerEntry.cost = overrideCost;
+                    }
+                    await DBManager.updateLogs(controller, controllerLog, false);
+                    return;
+                }
+            }
+        }
 
         logInfo(
             `ActionManager | addAction for "${c.name}" | label: "${action.label}", slug: "${incomingSlug}", category: "${action.category}", type: "${action.type}", cost: ${typeof action.cost === "function" ? "<dynamic>" : action.cost}, msgId: ${action.msgId}`
@@ -267,13 +412,17 @@ export class ActionManager {
         const newSequence = ComplexActionEngine.maybeStart(incomingSlug, action.msgId, (combatant as unknown as Combatant).token);
         if (newSequence) {
             if (Object.values(newSequence.leaves).some(l => l.actorRole)) {
-                const summonerName = c.actor?.name || c.name || "Summoner";
+                const summonerName = c.name || c.token?.name || c.actor?.name || "Summoner";
                 const eidolonMinion = SummonManager.isEnabled()
                     ? SummonManager.getSummonedMinionsForCombatant(combatant).find(m => SummonManager.sharesControllerPool(m))
                     : undefined;
+                const companionMinion = SummonManager.isEnabled()
+                    ? SummonManager.getSummonedMinionsForCombatant(combatant).find(m => !SummonManager.sharesControllerPool(m))
+                    : undefined;
                 newSequence.actorNames = {
                     summoner: summonerName,
-                    eidolon: eidolonMinion?.name || "Eidolon"
+                    eidolon: eidolonMinion?.name || "Eidolon",
+                    companion: companionMinion?.name || "Companion"
                 };
             }
             action.ComplexActionState = newSequence;
@@ -379,6 +528,11 @@ export class ActionManager {
         }
 
         const c = combatant as any;
+        if (!this.getActionById(combatant, msgId) && c.controllerCombatant && (c.isVirtualMinion || SummonManager.isMinion(combatant)) && !SummonManager.sharesControllerPool(combatant)) {
+            if (this.getActionById(c.controllerCombatant, msgId)) {
+                return await this.editAction(c.controllerCombatant, msgId, updates);
+            }
+        }
 
         if (!isCurrentUserActiveGM()) {
             return await SocketSender.sendEditAction(c.id, msgId, updates);
@@ -493,6 +647,12 @@ export class ActionManager {
 
         const c = combatant as any;
         const entry = this.getActionById(combatant, msgId);
+        if (!entry && c.controllerCombatant && (c.isVirtualMinion || SummonManager.isMinion(combatant)) && !SummonManager.sharesControllerPool(combatant)) {
+            const controllerEntry = this.getActionById(c.controllerCombatant, msgId);
+            if (controllerEntry) {
+                return await this.removeAction(c.controllerCombatant, msgId, isRecursive);
+            }
+        }
         // Always reset movement history when an action is removed (Undo), but don't reset Summoner's history for an Eidolon action
         const tokenId = c.tokenId || c.token?.id;
         if (tokenId && !entry?.isEidolon) MovementHistoryService.broadcastReset(tokenId);
@@ -878,6 +1038,10 @@ export class ActionManager {
 
         if (needsReactionDrain && reactionDrainIndex === -1) {
             log.push({
+                id: "System",
+                seq: this.getNextSequence(combatant),
+                actorId: c.actorId ?? c.actor?.id ?? c.id,
+                actorName: c.name ?? c.token?.name ?? c.actor?.name,
                 type: 'reaction',
                 cost: maxReactions,
                 msgId: "System",

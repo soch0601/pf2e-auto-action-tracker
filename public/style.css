@@ -50,15 +50,11 @@
   display: none;
 }
 
-#pf2e-hud-tracker.alternate-controls
-  .controls.alt
-  .pf2e-auto-action-tracker-container {
+#pf2e-hud-tracker.alternate-controls .controls.alt .pf2e-auto-action-tracker-container {
   display: inline-flex;
 }
 
-#pf2e-hud-tracker.alternate-controls
-  .controls.alt
-  .pf2e-auto-action-tracker-map-container {
+#pf2e-hud-tracker.alternate-controls .controls.alt .pf2e-auto-action-tracker-map-container {
   display: inline-flex;
   align-items: center;
   margin-left: 3px;
@@ -78,10 +74,7 @@
   white-space: nowrap;
 }
 
-#pf2e-hud-tracker
-  .pf2e-auto-action-tracker-container.compact
-  .action-line.compact-overspent
-  .action-icon.spent:not(.reaction):not(.quickened) {
+#pf2e-hud-tracker .pf2e-auto-action-tracker-container.compact .action-line.compact-overspent .action-icon.spent:not(.reaction):not(.quickened) {
   color: #ff8a5b;
   text-shadow: 0 0 2px rgba(0, 0, 0, 0.55);
 }
@@ -94,6 +87,7 @@
   font-weight: bold;
   color: #ffcf70;
 }
+
 #pf2e-hud-tracker .pf2e-auto-action-tracker-container .overspend-exclamation {
   display: inline;
   font-size: 10px;
@@ -107,12 +101,8 @@
   margin: 0;
 }
 
-#pf2e-hud-tracker
-  .pf2e-auto-action-tracker-container.compact
-  .action-icon.add-button,
-#pf2e-hud-tracker
-  .pf2e-auto-action-tracker-container.compact
-  .action-icon.finish-button {
+#pf2e-hud-tracker .pf2e-auto-action-tracker-container.compact .action-icon.add-button,
+#pf2e-hud-tracker .pf2e-auto-action-tracker-container.compact .action-icon.finish-button {
   font-size: 10px !important;
   margin-left: 1px;
 }
@@ -123,9 +113,7 @@
   font-size: 12px;
 }
 
-#pf2e-hud-tracker
-  .pf2e-auto-action-tracker-container.compact
-  .action-icon.quickened {
+#pf2e-hud-tracker .pf2e-auto-action-tracker-container.compact .action-icon.quickened {
   margin-right: 1px;
 }
 
@@ -263,16 +251,12 @@
   -webkit-text-stroke: 1px #dbb75c;
 }
 
-#pf2e-hud-tracker
-  .pf2e-auto-action-tracker-container.compact
-  .action-icon.reaction.spent {
+#pf2e-hud-tracker .pf2e-auto-action-tracker-container.compact .action-icon.reaction.spent {
   color: #ff8a5b;
   text-shadow: 0 0 2px rgba(0, 0, 0, 0.75);
 }
 
-#pf2e-hud-tracker
-  .pf2e-auto-action-tracker-container.compact
-  .action-icon.reaction.unspent {
+#pf2e-hud-tracker .pf2e-auto-action-tracker-container.compact .action-icon.reaction.unspent {
   -webkit-text-stroke: 1px #d1a94f;
   opacity: 0.9;
 }
@@ -283,7 +267,7 @@
   --at-glass-border: rgba(255, 255, 255, 0.1);
   --at-accent: #ff6400;
   --at-accent-glow: rgba(255, 100, 0, 0.3);
-  
+
   background: linear-gradient(135deg, #1a1a1a 0%, #0d0d0d 100%) !important;
   border: 1px solid var(--at-glass-border) !important;
   box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.8) !important;
@@ -315,76 +299,84 @@
 
 /* Direct Settings Styling - Cache Buster: 0.15.4 */
 .action-tracker-setting-header {
-    background: rgba(0, 0, 0, 0.4) !important;
-    border: 1px solid rgba(255, 255, 255, 0.15) !important;
-    border-left: 4px solid #5e0000 !important; /* Deep PF2e Maroon */
-    padding: 8px 12px !important;
-    margin-top: 1.2em !important;
-    margin-bottom: 8px !important;
-    border-radius: 4px !important;
-    display: flex !important;
-    justify-content: flex-start !important;
-    align-items: center !important;
-    width: 100% !important;
-    pointer-events: none;
+  background: rgba(0, 0, 0, 0.4) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  border-left: 4px solid #5e0000 !important;
+  /* Deep PF2e Maroon */
+  padding: 8px 12px !important;
+  margin-top: 1.2em !important;
+  margin-bottom: 8px !important;
+  border-radius: 4px !important;
+  display: flex !important;
+  justify-content: flex-start !important;
+  align-items: center !important;
+  width: 100% !important;
+  pointer-events: none;
 }
 
 .action-tracker-setting-header label {
-    font-weight: 700 !important;
-    font-size: 1.1em !important;
-    color: #ffffff !important;
-    text-transform: uppercase;
-    letter-spacing: 1.5px;
-    margin: 0 !important;
-    padding: 0 !important;
-    text-align: left !important;
-    flex: 1 !important;
+  font-weight: 700 !important;
+  font-size: 1.1em !important;
+  color: #ffffff !important;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  margin: 0 !important;
+  padding: 0 !important;
+  text-align: left !important;
+  flex: 1 !important;
 }
 
 /* Improve UX and spacing for standard settings */
 [data-tab="pf2e-auto-action-tracker"] .form-group:not(.action-tracker-setting-header) {
-    cursor: pointer;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-    border-left: 2px solid transparent; /* Reserve space to prevent shifting */
-    padding: 10px 8px !important;
-    transition: all 0.2s ease;
-    display: flex;
-    flex-wrap: wrap; /* Allow notes to wrap below */
-    align-items: center;
+  cursor: pointer;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  border-left: 2px solid transparent;
+  /* Reserve space to prevent shifting */
+  padding: 10px 8px !important;
+  transition: all 0.2s ease;
+  display: flex;
+  flex-wrap: wrap;
+  /* Allow notes to wrap below */
+  align-items: center;
 }
 
 [data-tab="pf2e-auto-action-tracker"] .form-group:not(.action-tracker-setting-header):hover {
-    background: rgba(255, 255, 255, 0.05);
-    border-left: 2px solid #5e0000; /* Matching the deep maroon scrollbar */
-    padding-left: 8px !important; /* Keep padding consistent */
+  background: rgba(255, 255, 255, 0.05);
+  border-left: 2px solid #5e0000;
+  /* Matching the deep maroon scrollbar */
+  padding-left: 8px !important;
+  /* Keep padding consistent */
 }
 
 [data-tab="pf2e-auto-action-tracker"] .form-group label {
-    color: #ffffff !important;
-    font-weight: 600 !important;
-    font-size: 1.05em;
-    flex: 10 !important; /* Give as much room as possible to the label */
-    margin-right: 10px;
-    white-space: normal;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  font-size: 1.05em;
+  flex: 10 !important;
+  /* Give as much room as possible to the label */
+  margin-right: 10px;
+  white-space: normal;
 }
 
 [data-tab="pf2e-auto-action-tracker"] .form-fields {
-    flex: 0 0 30px !important; /* Constrain the checkbox area */
-    justify-content: flex-end;
-    display: flex;
-    align-items: center;
+  flex: 0 0 30px !important;
+  /* Constrain the checkbox area */
+  justify-content: flex-end;
+  display: flex;
+  align-items: center;
 }
 
 [data-tab="pf2e-auto-action-tracker"] .notes {
-    color: #bbbbbb !important;
-    font-size: 0.9em !important;
-    opacity: 0.8;
-    margin-top: 6px !important;
-    flex: 0 0 100% !important; /* Notes always take their own line */
+  color: #bbbbbb !important;
+  font-size: 0.9em !important;
+  opacity: 0.8;
+  margin-top: 6px !important;
+  flex: 0 0 100% !important;
+  /* Notes always take their own line */
 }
 
 .action-tracker-setting-header p.notes {
-    display: none;
+  display: none;
 }
 
 .action-tracker-settings .tabs .item {
@@ -603,9 +595,7 @@
   pointer-events: none;
 }
 
-#pf2e-hud-tracker
-  .pf2e-auto-action-tracker-container.compact
-  .action-icon.grant-button {
+#pf2e-hud-tracker .pf2e-auto-action-tracker-container.compact .action-icon.grant-button {
   font-size: 10px !important;
   margin-left: 2px;
 }
@@ -762,3 +752,395 @@
   font-size: 11px;
 }
 
+.action-icon.history-button {
+  font-family: "Font Awesome 6 Free", sans-serif !important;
+  font-weight: 900;
+  font-size: 12px !important;
+  margin-left: auto;
+  padding-left: 6px;
+  color: #ceba96;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease, transform 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+}
+
+.action-icon.history-button.has-entries {
+  opacity: 0.3;
+}
+
+.combatant:hover .action-icon.history-button,
+.pf2e-auto-action-tracker-minion-row:hover .action-icon.history-button,
+#pf2e-hud-tracker .combatant:hover .action-icon.history-button,
+.action-line:hover .action-icon.history-button {
+  opacity: 0.85;
+}
+
+.action-icon.history-button:hover {
+  opacity: 1 !important;
+  color: #ffffff;
+  transform: scale(1.15);
+}
+
+.action-icon.history-button i {
+  pointer-events: none;
+}
+
+#pf2e-hud-tracker .pf2e-auto-action-tracker-container.compact .action-icon.history-button {
+  font-size: 10px !important;
+  margin-left: 2px;
+  padding-left: 0;
+}
+
+#pf2e-hud-tracker .pf2e-auto-action-tracker-container.compact .compact-reaction-group {
+  display: inline-flex;
+  align-items: center;
+  min-width: 34px;
+}
+
+/* History Hover Tooltip */
+#tooltip:has(.pf2e-history-tooltip.dir-down),
+.locked-tooltip:has(.pf2e-history-tooltip.dir-down) {
+  margin-top: 24px;
+}
+
+#tooltip:has(.pf2e-history-tooltip.dir-up),
+.locked-tooltip:has(.pf2e-history-tooltip.dir-up) {
+  margin-top: -6px;
+}
+
+.pf2e-history-tooltip {
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.4;
+  max-width: 320px;
+}
+
+.pf2e-history-tooltip-row {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pf2e-history-tooltip-glyph {
+  font-family: "Pathfinder2eActions" !important;
+  font-size: 14px;
+  font-weight: normal;
+  color: #4a7dff;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.pf2e-history-tooltip-glyph.cost-free {
+  color: #e0dcd3;
+}
+
+.pf2e-history-tooltip-glyph.cost-reaction,
+.pf2e-history-tooltip-glyph.is-quickened {
+  color: #dbb75c;
+}
+
+.pf2e-history-tooltip-actor {
+  color: #cbd5e1;
+  font-weight: 600;
+}
+
+.pf2e-history-tooltip-context {
+  color: #b8b0a0;
+  font-size: 11px;
+  font-style: italic;
+}
+
+/* Action History ApplicationV2 Window */
+.pf2e-action-history-app .window-content {
+  background: linear-gradient(180deg, #1b1817 0%, #141211 100%);
+  color: #e8dfd1;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.pf2e-action-history-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  box-sizing: border-box;
+  gap: 10px;
+  padding: 12px;
+  font-family: "Signika", sans-serif;
+}
+
+.pf2e-action-history-body .history-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(206, 186, 150, 0.28);
+  flex-shrink: 0;
+}
+
+.pf2e-action-history-body .history-portrait {
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid rgba(219, 183, 92, 0.55);
+  background: rgba(0, 0, 0, 0.4);
+  flex-shrink: 0;
+}
+
+.pf2e-action-history-body .history-header-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pf2e-action-history-body .history-actor-name {
+  margin: 0;
+  border: none;
+  font-size: 16px;
+  font-weight: 700;
+  color: #f3e6cf;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pf2e-action-history-body .history-round-badge {
+  display: inline-block;
+  width: fit-content;
+  font-size: 11px;
+  font-weight: 600;
+  color: #dbb75c;
+  background: rgba(219, 183, 92, 0.14);
+  border: 1px solid rgba(219, 183, 92, 0.35);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.pf2e-action-history-body .history-tabs {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(206, 186, 150, 0.18);
+  flex-shrink: 0;
+}
+
+.pf2e-action-history-body .history-tab {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(206, 186, 150, 0.2);
+  border-radius: 4px;
+  color: #c2b59f;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.pf2e-action-history-body .history-tab:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f3e6cf;
+}
+
+.pf2e-action-history-body .history-tab.active {
+  background: rgba(219, 183, 92, 0.22);
+  border-color: rgba(219, 183, 92, 0.65);
+  color: #ffe082;
+}
+
+.pf2e-action-history-body .history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pf2e-action-history-body .history-entry {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(206, 186, 150, 0.14);
+  border-radius: 4px;
+  transition: background 0.15s ease;
+}
+
+.pf2e-action-history-body .history-entry:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pf2e-action-history-body .history-entry.is-clickable .history-entry-main {
+  cursor: pointer;
+}
+
+.pf2e-action-history-body .history-entry.is-combined-subordinate {
+  margin-left: 14px;
+  border-left: 3px solid rgba(160, 175, 195, 0.55);
+  background: rgba(160, 175, 195, 0.06);
+}
+
+.pf2e-action-history-body .history-entry.is-child {
+  background: rgba(255, 255, 255, 0.02);
+  border-left: 2px solid rgba(160, 175, 195, 0.45);
+}
+
+.pf2e-action-history-body .history-entry.is-overspend {
+  border-color: rgba(229, 57, 53, 0.45);
+  background: rgba(229, 57, 53, 0.08);
+}
+
+.pf2e-action-history-body .history-seq {
+  width: 20px;
+  text-align: right;
+  font-size: 12px;
+  color: #a89b84;
+  flex-shrink: 0;
+}
+
+.pf2e-action-history-body .history-child-arrow {
+  color: #b8c4d4;
+  opacity: 0.75;
+}
+
+.pf2e-action-history-body .history-glyph {
+  font-family: "Pathfinder2eActions" !important;
+  min-width: 24px;
+  font-size: 18px;
+  font-weight: normal;
+  line-height: 1;
+  color: #4a7dff;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.pf2e-action-history-body .history-glyph.cost-free {
+  color: #e0dcd3;
+}
+
+.pf2e-action-history-body .history-glyph.cost-reaction,
+.pf2e-action-history-body .history-glyph.is-quickened {
+  color: #dbb75c;
+}
+
+.pf2e-action-history-body .history-entry-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.pf2e-action-history-body .history-entry-title-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pf2e-action-history-body .history-entry-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f0e6d2;
+}
+
+.pf2e-action-history-body .history-actor-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #d7e0ea;
+  background: rgba(160, 175, 195, 0.14);
+  border: 1px solid rgba(160, 175, 195, 0.35);
+  border-radius: 3px;
+  padding: 0 5px 0 2px;
+}
+
+.pf2e-action-history-body .history-actor-pill-img {
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  object-fit: cover;
+}
+
+.pf2e-action-history-body .history-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.pf2e-action-history-body .history-badge.badge-bonus {
+  color: #ffe082;
+  background: rgba(219, 183, 92, 0.2);
+  border: 1px solid rgba(219, 183, 92, 0.4);
+}
+
+.pf2e-action-history-body .history-badge.badge-overspend {
+  color: #ff8a80;
+  background: rgba(229, 57, 53, 0.22);
+  border: 1px solid rgba(229, 57, 53, 0.45);
+}
+
+.pf2e-action-history-body .history-turn-context {
+  font-size: 11px;
+  color: #b8ab96;
+  font-style: italic;
+}
+
+.pf2e-action-history-body .history-undo-btn {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(206, 186, 150, 0.25);
+  border-radius: 4px;
+  color: #ceba96;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.pf2e-action-history-body .history-undo-btn:hover {
+  background: rgba(229, 57, 53, 0.25);
+  border-color: rgba(229, 57, 53, 0.65);
+  color: #ffffff;
+}
+
+.pf2e-action-history-body .history-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px 12px;
+  color: #9e927f;
+  font-size: 13px;
+  font-style: italic;
+}
+
+.pf2e-action-history-body .history-empty i {
+  font-size: 20px;
+  opacity: 0.5;
+}

@@ -6,6 +6,7 @@ import { findCombatantByMessage } from "./foundryCompat.ts";
 import { SCOPE } from "./globals.ts";
 import { ChatPendingState } from "./chat/ChatPendingState.ts";
 import { ChatCardRenderer } from "./chat/ChatCardRenderer.ts";
+import { SummonManager } from "./summons/index.ts";
 
 declare const libWrapper: any;
 
@@ -21,6 +22,7 @@ export class WrapperManager {
         this.registerSpellWrappers();
         this.registerActorWrappers();
         this.registerItemWrappers();
+        this.registerCombatWrappers();
     }
 
     private static tryRegister(target: string, fn: any) {
@@ -275,6 +277,18 @@ export class WrapperManager {
         this.tryRegister(
             "CONFIG.PF2E.Item.documentClasses.consumable.prototype.consume",
             createItemWrapper("consume")
+        );
+    }
+
+    private static registerCombatWrappers() {
+        this.tryRegister(
+            "CONFIG.Combat.documentClass.prototype.setupTurns",
+            function (this: any, wrapped: Function, ...args: any[]) {
+                const turns = wrapped.apply(this, args);
+                const filtered = SummonManager.filterHiddenTurns(turns, this);
+                this.turns = filtered;
+                return filtered;
+            }
         );
     }
 }
