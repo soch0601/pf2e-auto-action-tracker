@@ -1,4 +1,5 @@
 import { SCOPE } from "../globals.ts";
+import { ActionManager } from "../ActionManager.ts";
 import { getCombatants, isCurrentUserActiveGM } from "../combatantHelpers.ts";
 import type { ActorPF2e } from "module-helpers";
 import type { IVirtualMinionCombatant } from "./types.d.ts";
@@ -236,6 +237,28 @@ export class SummonManager {
         const virtual = new VirtualMinionCombatant(tokenDoc, controllerCombatant);
         this.virtualCache.set(tokenDoc.id, virtual);
         return virtual;
+    }
+
+    /**
+     * Returns true if a real Combatant in `combat.combatants` is a tracked subordinate
+     * (Eidolon, summon, companion, mount, familiar) whose top-level row is hidden beneath its controller.
+     */
+    static isHiddenSubordinateCombatant(combatant: any, combat?: any): boolean {
+        if (!this.isEnabled() || !combatant || combatant.isVirtualMinion) return false;
+        const actor = combatant.actor;
+        const tokenDoc = combatant.token ?? combatant.tokenDoc;
+        if (!actor || !this.isEligibleMinionActor(actor, tokenDoc)) return false;
+        const controller = this.findControllerCombatant(combat ?? (globalThis as any).game?.combat, actor, tokenDoc);
+        return Boolean(controller && controller.id !== combatant.id);
+    }
+
+    /**
+     * Filters out hidden subordinate combatants from `combat.turns` so Next/Previous Turn
+     * does not land on ghost turns for Eidolons or minions nested under a controller.
+     */
+    static filterHiddenTurns<T>(turns: T[], combat?: any): T[] {
+        if (!Array.isArray(turns) || !this.isEnabled()) return turns;
+        return turns.filter(c => !this.isHiddenSubordinateCombatant(c, combat));
     }
 
     /**
@@ -511,6 +534,10 @@ export class SummonManager {
         const totalDrain = isParalyzed ? maxAvailable : Math.max(stunnedVal, slowedVal);
         if (totalDrain > 0) {
             currentLogs.unshift({
+                id: "System",
+                seq: ActionManager.getNextSequence(minionCombatant),
+                actorId: minionCombatant.actorId ?? actor?.id ?? minionCombatant.id,
+                actorName: minionCombatant.name ?? minionCombatant.tokenDoc?.name ?? actor?.name,
                 type: "system",
                 cost: Math.min(totalDrain, maxAvailable),
                 msgId: "System",

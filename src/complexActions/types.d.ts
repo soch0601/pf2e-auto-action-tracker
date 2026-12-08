@@ -15,7 +15,7 @@ export interface ActionNode {
     properties: {
         type: ActionType;
         subtype?: string;
-        actorRole?: 'summoner' | 'eidolon';
+        actorRole?: 'summoner' | 'eidolon' | 'companion';
         // The cost of the single incoming action (e.g., a 2-action spell)
         minCost?: number;
         maxCost?: number;
@@ -49,7 +49,7 @@ export interface LeafState<TActionLogEntry = any> {
     id: string; // "action-0", "action-1", etc.
     type: ActionType;
     subtype?: string;
-    actorRole?: 'summoner' | 'eidolon';
+    actorRole?: 'summoner' | 'eidolon' | 'companion';
     minCost: number | undefined;
     maxCost: number | undefined;
     overrideParentCost: number | undefined;
@@ -66,7 +66,7 @@ export interface ActiveActivityState<TActionLogEntry = any> {
     parentMessageId: string;
     completedBy?: string | undefined;
     combinedDamageMessageId?: string;
-    actorNames?: { summoner?: string; eidolon?: string };
+    actorNames?: { summoner?: string; eidolon?: string; companion?: string };
     // Flat map of leaf states for quick lookup/revert
     leaves: Record<string, LeafState<TActionLogEntry>>;
     orderedActivityChildActions: TActionLogEntry[];

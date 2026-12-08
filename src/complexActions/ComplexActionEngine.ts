@@ -449,7 +449,12 @@ export class ComplexActionEngine {
             if (!leaf || leaf.isClosed) return { claimed: false, delegated: false };
 
             if (leaf.actorRole) {
-                const incomingRole = incoming.action?.isEidolon ? 'eidolon' : 'summoner';
+                let incomingRole: 'summoner' | 'eidolon' | 'companion' = 'summoner';
+                if (incoming.action?.isEidolon) {
+                    incomingRole = 'eidolon';
+                } else if (incoming.action?.isCompanion) {
+                    incomingRole = 'companion';
+                }
                 if (leaf.actorRole !== incomingRole) {
                     return { claimed: false, delegated: false };
                 }
@@ -479,8 +484,8 @@ export class ComplexActionEngine {
                 }
             }
 
-            // We check this FIRST to allow measuring and merging segments (skipped for 'any' wildcard leaves which accept pre-measured moves)
-            if (leaf && !leaf.isClosed && leaf.type !== 'any' && (incoming.type === 'move' || (incoming.type === 'skill' && incoming.slug === 'sneak'))) {
+            // We check this FIRST to allow measuring and merging segments (skipped for 'any' wildcard leaves and cross-actor companion moves which arrive pre-measured)
+            if (leaf && !leaf.isClosed && leaf.type !== 'any' && leaf.actorRole !== 'companion' && (incoming.type === 'move' || (incoming.type === 'skill' && incoming.slug === 'sneak'))) {
                 const movementMode = incoming.slug === 'sneak' ? 'stride' : (leaf.subtype || 'stride');
                 if (incoming.slug !== 'sneak' && incoming.slug !== movementMode) return { claimed: false, delegated: false };
 

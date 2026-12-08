@@ -50,15 +50,12 @@ export class CombatUIManager {
         // If Summons/Companions Tracking is active and this top-level combatant in game.combat is actually a minion/companion
         // belonging to another combatant in the encounter, hide its duplicate top-level row so it only displays
         // indented beneath its controller.
-        if (SummonManager.isEnabled() && !c.isVirtualMinion && SummonManager.isEligibleMinionActor(actor, c.token)) {
-            const controller = SummonManager.findControllerCombatant((globalThis as any).game?.combat, actor, c.token);
-            if (controller && controller.id !== c.id) {
-                const mount = resolveTrackerMount(html, c.id);
-                if (mount?.row) {
-                    mount.row.style.display = "none";
-                }
-                return;
+        if (SummonManager.isHiddenSubordinateCombatant(combatant, (globalThis as any).game?.combat)) {
+            const mount = resolveTrackerMount(html, c.id);
+            if (mount?.row) {
+                mount.row.style.display = "none";
             }
+            return;
         }
 
         const isGM = (game as any).user.isGM;
@@ -317,6 +314,10 @@ export class CombatUIManager {
             TrackerPipRenderer.renderActionButton(combatant, actionLine);
         }
 
+        if (!isCompact) {
+            TrackerPipRenderer.renderHistoryButton(combatant, actionLine);
+        }
+
         return { actionLine, overflowCount };
     }
 
@@ -334,7 +335,18 @@ export class CombatUIManager {
             divider.className = "divider compact";
             divider.textContent = "|";
             actionLine.appendChild(divider);
-            TrackerPipRenderer.renderReactionSlots(combatant, reactionSlots, actionLine);
+
+            const reactionGroup = document.createElement("span");
+            reactionGroup.className = "compact-reaction-group";
+            TrackerPipRenderer.renderReactionSlots(combatant, reactionSlots, reactionGroup);
+            actionLine.appendChild(reactionGroup);
+
+            const historyDivider = document.createElement("span");
+            historyDivider.className = "divider compact history-divider";
+            historyDivider.textContent = "|";
+            actionLine.appendChild(historyDivider);
+
+            TrackerPipRenderer.renderHistoryButton(combatant, actionLine);
             return null;
         }
 
@@ -542,6 +554,10 @@ export class CombatUIManager {
             hiddenIcon.className = "fas fa-eye-slash minion-status-icon hidden-icon tracker-tooltip";
             hiddenIcon.dataset.tooltip = "Hidden";
             nameHeader.appendChild(hiddenIcon);
+        }
+
+        if (SummonManager.sharesControllerPool(minion)) {
+            TrackerPipRenderer.renderHistoryButton(minion as any, nameHeader);
         }
 
         return nameHeader;

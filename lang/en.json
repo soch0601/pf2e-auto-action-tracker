@@ -73,5 +73,18 @@
   "PF2E_ACTION_TRACKER.Actions.acrobatics": "Acrobatics",
   "PF2E_ACTION_TRACKER.Actions.grapple": "Grapple",
   "PF2E_ACTION_TRACKER.Actions.shove": "Shove",
-  "PF2E_ACTION_TRACKER.Actions.trip": "Trip"
+  "PF2E_ACTION_TRACKER.Actions.trip": "Trip",
+  "PF2E_ACTION_TRACKER.History.WindowTitle": "Action History — {actor}",
+  "PF2E_ACTION_TRACKER.History.WindowTitleRound": "Action History — {actor} (Round {round})",
+  "PF2E_ACTION_TRACKER.History.RoundLabel": "Round {round}",
+  "PF2E_ACTION_TRACKER.History.OutOfCombat": "Out of Combat",
+  "PF2E_ACTION_TRACKER.History.EmptyTurn": "No actions logged this turn",
+  "PF2E_ACTION_TRACKER.History.UndoAction": "Undo / Remove Action",
+  "PF2E_ACTION_TRACKER.History.BonusBadge": "Quickened",
+  "PF2E_ACTION_TRACKER.History.OverspendBadge": "Overspent",
+  "PF2E_ACTION_TRACKER.History.SecretAction": "Secret Action",
+  "PF2E_ACTION_TRACKER.History.TabCombined": "Combined",
+  "PF2E_ACTION_TRACKER.History.ReactionContextTurnRound": "Used during {actor}'s turn in Round {round}",
+  "PF2E_ACTION_TRACKER.History.ReactionContextRoundOnly": "Used in Round {round}",
+  "PF2E_ACTION_TRACKER.History.ReactionContextTurnOnly": "Used during {actor}'s turn"
 }

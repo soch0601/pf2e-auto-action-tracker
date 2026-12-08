@@ -421,4 +421,15 @@ log = ActionManager.getActions(summoner);
 assert.equal(log.length, 1);
 assert.equal(log[0].msgId, "msg-sum-strike-keep");
 
+// Real Eidolon combatant added to combat.turns is detected as hidden subordinate and filtered out
+const realEidolonCombatant = {
+    id: "c-eidolon-real",
+    actor: eidolonToken.actor,
+    token: eidolonToken
+};
+assert.equal(SummonManager.isHiddenSubordinateCombatant(realEidolonCombatant, globalThis.game.combat), true);
+assert.equal(SummonManager.isHiddenSubordinateCombatant(summoner, globalThis.game.combat), false);
+const filteredTurns = SummonManager.filterHiddenTurns([summoner, realEidolonCombatant], globalThis.game.combat);
+assert.deepEqual(filteredTurns.map(t => t.id), [summoner.id]);
+
 console.log("All Eidolon tests passed!");

@@ -261,7 +261,9 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         name: 'Cavalier\'s Charge',
         slug: 'cavalier\'s-charge',
         childActions: [
-            { type: 'ACTION', properties: { type: 'attack', subtype: 'strike', minOccurrences: 0, maxOccurrences: 1 } }
+            { type: 'ACTION', properties: { type: 'move', subtype: 'stride', actorRole: 'companion', minCost: 1, maxCost: 2, minOccurrences: 0, maxOccurrences: 2, modifiers: ['allowInterruption'] } },
+            { type: 'OPERATOR', value: 'AND' },
+            { type: 'ACTION', properties: { type: 'attack', subtype: 'strike', actorRole: 'summoner', minOccurrences: 0, maxOccurrences: 1 } }
         ]
     },
     {

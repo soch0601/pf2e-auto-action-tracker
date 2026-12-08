@@ -1,9 +1,10 @@
 import { ActionManager } from "../ActionManager.ts";
-import { MovementManager } from "../MovementManager.ts";
 import { DBManager } from "../DBManager.ts";
 import { logWarn } from "../logger.ts";
 import { ActionDialogs } from "./ActionDialogs.ts";
+import { ActionHistoryApp } from "./ActionHistoryApp.ts";
 import { findCombatantById, isCurrentUserActiveGM } from "../foundryCompat.ts";
+import { ChatMessageService } from "../chat/ChatMessageService.ts";
 import { SummonManager } from "../summons/index.ts";
 import { SocketSender } from "../sockets/SocketSender.ts";
 
@@ -92,16 +93,7 @@ export class ActionTrackerEvents {
         }
 
         const msgId = target.dataset.msgId;
-        if (!this.isClickableMessageId(msgId)) return;
-
-        const message = game.messages.get(msgId);
-        if (message && !this.canUserSeeMessage(message)) {
-            ui.notifications.warn("You cannot view the source of a secret action.");
-            return;
-        }
-
-        await (ui.sidebar as any).activateTab("chat");
-        this.scrollToAndHighlightMessage(msgId, !!message);
+        await ChatMessageService.focusMessage(msgId);
     }
 
     private static async handleSpecialButtonClick(
@@ -130,6 +122,11 @@ export class ActionTrackerEvents {
             return true;
         }
 
+        if (btn.classList.contains('history-button')) {
+            if (combatant) await ActionHistoryApp.openForCombatant(combatant);
+            return true;
+        }
+
         return false;
     }
 
@@ -143,48 +140,6 @@ export class ActionTrackerEvents {
         }
 
         await ActionManager.completeComplexAction(combatant, lastAction.entry);
-    }
-
-    private static isClickableMessageId(msgId: string | undefined): msgId is string {
-        if (!msgId) return false;
-        return msgId !== 'System' && !msgId.startsWith('manual-') && !MovementManager.isMoveAction(msgId);
-    }
-
-    private static canUserSeeMessage(message: any): boolean {
-        const userId = (game as any).user.id;
-        const isGM = (game as any).user.isGM;
-        const isAuthor = message.author?.id === userId;
-        const isWhisperedToMe = message.whisper.includes(userId);
-        const isPublic = message.whisper.length === 0 && !message.blind;
-
-        return isGM || isAuthor || isWhisperedToMe || isPublic;
-    }
-
-    private static scrollToAndHighlightMessage(msgId: string, hasMessageInCollection: boolean) {
-        if (hasMessageInCollection) {
-            const li = document.querySelector(`[data-message-id="${msgId}"]`) as HTMLElement | null;
-            if (li) {
-                this.highlightChatElement(li, 'pf2e-action-highlight', 4000);
-            }
-            return;
-        }
-
-        // If it's not in the DOM, flush the chat log and retry after lazy loading
-        (ui.chat as any).scrollStep(0);
-        setTimeout(() => {
-            const retryLi = document.querySelector(`[data-message-id="${msgId}"]`) as HTMLElement | null;
-            if (retryLi) {
-                this.highlightChatElement(retryLi, 'highlight', 2000);
-            } else {
-                ui.notifications.info("Action source found, but too far back in history to highlight.");
-            }
-        }, 250);
-    }
-
-    private static highlightChatElement(element: HTMLElement, highlightClass: string, durationMs: number) {
-        element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        element.classList.add(highlightClass);
-        setTimeout(() => element.classList.remove(highlightClass), durationMs);
     }
 
     /**

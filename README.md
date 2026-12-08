@@ -6,6 +6,11 @@ the fun parts of combat - **destroying your enemies!**
 
 ### Features
 * **Automatic Pip Tracking**: Injects action pips directly into the Combat Tracker for real-time tracking.
+* **Chronological Action History Log**:
+    * **Tracker & PF2e HUD Scroll Button:** Low-profile scroll icon on every combatant and subordinate row in both the core Combat Tracker and PF2e Token HUD.
+    * **Viewport-Aware Hover Tooltip:** Hover to inspect a compact chronological timeline of the current turn's actions, nested complex activity steps, and reaction turn/round context without covering the `Reactions:` row.
+    * **Live Action History Window:** Click to open a dark-themed, live-updating window displaying combined PF2e action glyphs, `Quickened`/`Overspent` badges, reaction turn context, left-click chat card focusing, and per-entry Undo (including free actions and top-level minion actions).
+    * **Unified Turn Audit & Filter Tabs:** When subordinates are active in the tracker, switch between **Combined** (interleaved chronological timeline with portrait/name badges), **[Master]**, and individual **[Subordinate]** tabs.
 * **Movement Intelligence**: Detects all move actions. It even calculates cost adjustments for Difficult Terrain and Greater Difficult Terrain using V12 Regions.
 * **PF2e Rule Integration:**
     * **Dynamic Action Economy:** The action slot engine dynamically calculates capacity in real-time, safely managing complex condition overlaps (e.g., *Quickened* + *Slowed* + *Stunned*).
@@ -19,10 +24,10 @@ the fun parts of combat - **destroying your enemies!**
     * **Animal Companions** (*PF2e Companion Compendia*): Ownership-matched and indented beneath their owner; supports **Mature+** 1 free *Stride or Strike* action and RAW Command lockout.
     * **Familiars** (core PF2e): Indented beneath their master; supports **Independent** (1 unrestricted free action if not Commanded, with RAW Command lockout).
     * **Eidolons** (*PF2e Companion Compendia*): Shares the Summoner's 3+1 action pool, 1-reaction pool, MAP, and **Act Together** sequences.
-    * **Mounts** (*Rideable*): Indented beneath their rider with a Mounted badge; shares Multiple Attack Penalty (MAP) with the rider, automatically logs **Mount**/**Dismount** (1 action), suppresses duplicate movement charges on the rider, preserves Mature companion rules.
-    * **Token HUD Combat Exclusion**: Toggle individual companion/minion tokens out of or back into the current combat from the Token HUD.
+    * **Mounts** (*Rideable*): Indented beneath their rider with a Mounted badge; shares Multiple Attack Penalty (MAP) with the rider, automatically logs **Mount**/**Dismount** (1 action), suppresses duplicate movement charges on the rider, preserves Mature companion rules, and nests **Cavalier's Charge** mount Strides under the rider's activity.
+    * **Token HUD Combat Exclusion & Turn Skipping**: Toggle individual companion/minion tokens out of or back into the current combat from the Token HUD, and automatically skip hidden subordinate combatants in the turn order.
 * **Complex Action Handling**: Support for complex activities with subordinate actions.
-    * **Subordinate Actions:** Handles logic for things like Doctor's Visitation, tracking the Stride followed by your choice of healing skill (with varied cost)
+    * **Subordinate Actions:** Handles logic for things like Doctor's Visitation, tracking the Stride followed by your choice of healing skill (with varied cost), as well as cross-actor activities like **Act Together** and **Cavalier's Charge**.
     * **Interrupted Movement:** Supports advanced feats like Dual-Weapon Blitz. You can pause your Stride, resolve Strikes, and resume moving; the module tracks your total coordinate history against the system ruler to ensure you stay within your movement budget.
     * **Graceful Degradation:** If an activity is "broken" (e.g., moving too far during a complex action), the tracker automatically converts the movement to a standard action and notifies the user and GM via whisper (if set to receive these types of whispers).
     * **Predictive & Nested Hover:** Hover over complex action pips to see what step is expected next and view nested child actions.
@@ -40,10 +45,11 @@ the fun parts of combat - **destroying your enemies!**
 
 ### Interactive Controls
 * **Hover:** Get detailed info about exactly what each pip represents.
-* **Left-Click:** Jump directly to the chat card that generated the action.
+* **Left-Click:** Jump directly to the chat card that generated the action (works on both tracker pips and Action History window entries).
 * **Right-Click:** Manually remove a pip (perfect for accidental clicks).
 * **Manual Button:** A dedicated button to add actions for unique edge cases.
 * **Minion/Companion Grant Button (⚡):** Manually grant or revoke 2 actions on a minion/companion row.
+* **Action History Button (📜):** Hover for a chronological summary of the turn's actions; click to open the live Action History window with filter tabs and per-entry Undo.
 
 
 ## Installation

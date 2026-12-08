@@ -1,0 +1,66 @@
+<div class="pf2e-action-history-body">
+    <header class="history-header">
+        <img class="history-portrait" src="{{actorImg}}" alt="{{actorName}}" />
+        <div class="history-header-info">
+            <h2 class="history-actor-name">{{actorName}}</h2>
+            <span class="history-round-badge">{{roundLabel}}</span>
+        </div>
+    </header>
+
+    {{#if hasTabs}}
+    <nav class="history-tabs" role="tablist">
+        {{#each tabs}}
+        <button type="button" class="history-tab {{#if isActive}}active{{/if}} {{#if isSubordinate}}is-subordinate-tab{{/if}}"
+            role="tab" aria-selected="{{isActive}}" data-action="selectTab" data-tab-id="{{id}}">
+            {{label}}
+        </button>
+        {{/each}}
+    </nav>
+    {{/if}}
+
+    {{#if hasEntries}}
+    <ol class="history-list">
+        {{#each items}}
+        <li class="history-entry cost-{{costType}} {{#if depth}}is-child depth-{{depth}}{{/if}} {{#if isSubordinate}}is-subordinate{{/if}} {{#if isCombinedSubordinateRow}}is-combined-subordinate{{/if}} {{#if isBonusAction}}is-bonus{{/if}} {{#if isOverspend}}is-overspend{{/if}} {{#if isClickable}}is-clickable{{/if}}"
+            style="padding-left: calc(8px + {{indentPx}}px);">
+            <span class="history-seq">
+                {{#if sequenceLabel}}{{sequenceLabel}}{{else}}<span class="history-child-arrow">↳</span>{{/if}}
+            </span>
+            <span class="history-glyph cost-{{costType}} {{#if isBonusAction}}is-quickened{{/if}}">{{glyph}}</span>
+            <div class="history-entry-main" {{#if isClickable}}data-action="focusMessage" data-msg-id="{{msgId}}"{{/if}}>
+                <div class="history-entry-title-row">
+                    {{#if showActorBadge}}
+                    <span class="history-actor-pill">
+                        {{#if actorImg}}<img class="history-actor-pill-img" src="{{actorImg}}" alt="{{actorName}}" />{{/if}}
+                        <span>[{{actorName}}]</span>
+                    </span>
+                    {{/if}}
+                    <span class="history-entry-label">{{label}}</span>
+                    {{#if isBonusAction}}
+                    <span class="history-badge badge-bonus">{{../labels.bonus}}</span>
+                    {{/if}}
+                    {{#if isOverspend}}
+                    <span class="history-badge badge-overspend">{{../labels.overspend}}</span>
+                    {{/if}}
+                </div>
+                {{#if turnContextText}}
+                <div class="history-turn-context">{{turnContextText}}</div>
+                {{/if}}
+            </div>
+            {{#if canUndo}}
+            <button type="button" class="history-undo-btn" data-action="undoEntry" data-msg-id="{{msgId}}"
+                data-owner-combatant-id="{{ownerCombatantId}}" data-tooltip="{{../labels.undoTooltip}}"
+                aria-label="{{../labels.undoTooltip}}">
+                <i class="fas fa-undo"></i>
+            </button>
+            {{/if}}
+        </li>
+        {{/each}}
+    </ol>
+    {{else}}
+    <div class="history-empty">
+        <i class="fas fa-scroll"></i>
+        <span>{{labels.empty}}</span>
+    </div>
+    {{/if}}
+</div>
