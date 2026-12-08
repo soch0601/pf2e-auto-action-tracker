@@ -2,6 +2,11 @@
 
 All notable changes to **PF2E Automated Action Tracker** are documented in this file.
 
+## [v0.22.0] - 2026-12-08
+feat/4 - Add turn history view (#97)
+
+* feat/4 - Add turn history view
+
 ## [v0.21.0] - 2026-12-06
 Feat/91 (#96)
 
