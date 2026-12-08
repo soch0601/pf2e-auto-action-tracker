@@ -275,20 +275,24 @@ export class ComplexActionFormatter {
             }
         }
 
-        if (leaf.actorRole) {
-            const involvedRoles = new Set(
-                Object.values(state?.leaves ?? {}).map(l => l.actorRole).filter(Boolean)
-            );
-            if (involvedRoles.size > 1) {
-                const roleName = state?.actorNames?.[leaf.actorRole]
-                    ?? (leaf.actorRole === 'eidolon'
-                        ? 'Eidolon'
-                        : (leaf.actorRole === 'companion' ? 'Companion' : 'Summoner'));
-                return `${baseName}: ${roleName}`;
-            }
-        }
+        return ComplexActionFormatter._formatRoleLabel(baseName, leaf, state);
+    }
 
-        return baseName;
+    private static _formatRoleLabel(baseName: string, leaf: LeafState, state?: ActiveActivityState): string {
+        if (!leaf.actorRole) return baseName;
+
+        const involvedRoles = new Set(
+            Object.values(state?.leaves ?? {}).map(l => l.actorRole).filter(Boolean)
+        );
+        if (involvedRoles.size <= 1) return baseName;
+
+        const roleFallbacks: Record<string, string> = {
+            eidolon: 'Eidolon',
+            companion: 'Companion',
+            summoner: 'Summoner'
+        };
+        const roleName = state?.actorNames?.[leaf.actorRole] ?? roleFallbacks[leaf.actorRole] ?? 'Summoner';
+        return `${baseName}: ${roleName}`;
     }
 
     private static _joinWithOxford(items: string[], connector: 'or' | 'and'): string {

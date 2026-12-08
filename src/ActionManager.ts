@@ -299,12 +299,17 @@ export class ActionManager {
 
         const isReaction = action.type === 'reaction';
         const rawCost = getEntryCost(action, currentLog);
-        const costType: 'action' | 'free' | 'reaction' = isReaction
-            ? 'reaction'
-            : (rawCost <= 0 ? 'free' : 'action');
-        const actionCount: 0 | 1 | 2 | 3 = costType === 'action'
-            ? (Math.min(3, Math.max(1, rawCost)) as 1 | 2 | 3)
-            : 0;
+        let costType: 'action' | 'free' | 'reaction' = 'action';
+        if (isReaction) {
+            costType = 'reaction';
+        } else if (rawCost <= 0) {
+            costType = 'free';
+        }
+
+        let actionCount: 0 | 1 | 2 | 3 = 0;
+        if (costType === 'action') {
+            actionCount = Math.min(3, Math.max(1, rawCost)) as 1 | 2 | 3;
+        }
 
         const isOutOfTurn = Boolean(activeCombatant && c?.id && activeCombatant.id !== c.id);
         let turnContext = action.turnContext;
@@ -378,7 +383,7 @@ export class ActionManager {
                 !e.ComplexActionState.completedBy &&
                 Object.values(e.ComplexActionState.leaves).some(l => l.actorRole === 'companion' && !l.isClosed)
             );
-            if (openControllerEntry && openControllerEntry.ComplexActionState) {
+            if (openControllerEntry?.ComplexActionState) {
                 const companionAction: ActionLogEntry = {
                     ...action,
                     isCompanion: true,

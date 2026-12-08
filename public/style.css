@@ -823,7 +823,7 @@
 }
 
 .pf2e-history-tooltip-glyph {
-  font-family: "Pathfinder2eActions" !important;
+  font-family: "Pathfinder2eActions", sans-serif !important;
   font-size: 14px;
   font-weight: normal;
   color: #4a7dff;
@@ -917,9 +917,9 @@
   width: fit-content;
   font-size: 11px;
   font-weight: 600;
-  color: #dbb75c;
-  background: rgba(219, 183, 92, 0.14);
-  border: 1px solid rgba(219, 183, 92, 0.35);
+  color: #f3d78a;
+  background: #2c2415;
+  border: 1px solid rgba(219, 183, 92, 0.45);
   border-radius: 4px;
   padding: 1px 6px;
 }
@@ -935,10 +935,10 @@
 }
 
 .pf2e-action-history-body .history-tab {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(206, 186, 150, 0.2);
+  background: #262220;
+  border: 1px solid rgba(206, 186, 150, 0.25);
   border-radius: 4px;
-  color: #c2b59f;
+  color: #e6dccb;
   font-size: 11px;
   font-weight: 600;
   padding: 3px 8px;
@@ -947,14 +947,14 @@
 }
 
 .pf2e-action-history-body .history-tab:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #f3e6cf;
+  background: #332e2b;
+  color: #ffffff;
 }
 
 .pf2e-action-history-body .history-tab.active {
-  background: rgba(219, 183, 92, 0.22);
-  border-color: rgba(219, 183, 92, 0.65);
-  color: #ffe082;
+  background: #3b3019;
+  border-color: rgba(219, 183, 92, 0.7);
+  color: #ffea9f;
 }
 
 .pf2e-action-history-body .history-list {
@@ -1019,7 +1019,7 @@
 }
 
 .pf2e-action-history-body .history-glyph {
-  font-family: "Pathfinder2eActions" !important;
+  font-family: "Pathfinder2eActions", sans-serif !important;
   min-width: 24px;
   font-size: 18px;
   font-weight: normal;
@@ -1066,8 +1066,8 @@
   gap: 4px;
   font-size: 11px;
   font-weight: 700;
-  color: #d7e0ea;
-  background: rgba(160, 175, 195, 0.14);
+  color: #e6eef7;
+  background: #262c34;
   border: 1px solid rgba(160, 175, 195, 0.35);
   border-radius: 3px;
   padding: 0 5px 0 2px;
@@ -1089,15 +1089,15 @@
 }
 
 .pf2e-action-history-body .history-badge.badge-bonus {
-  color: #ffe082;
-  background: rgba(219, 183, 92, 0.2);
-  border: 1px solid rgba(219, 183, 92, 0.4);
+  color: #ffea9f;
+  background: #3a2f18;
+  border: 1px solid rgba(219, 183, 92, 0.45);
 }
 
 .pf2e-action-history-body .history-badge.badge-overspend {
-  color: #ff8a80;
-  background: rgba(229, 57, 53, 0.22);
-  border: 1px solid rgba(229, 57, 53, 0.45);
+  color: #ffb4ad;
+  background: #441d1c;
+  border: 1px solid rgba(229, 57, 53, 0.5);
 }
 
 .pf2e-action-history-body .history-turn-context {
@@ -1114,17 +1114,17 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(206, 186, 150, 0.25);
+  background: #292523;
+  border: 1px solid rgba(206, 186, 150, 0.28);
   border-radius: 4px;
-  color: #ceba96;
+  color: #eadcc4;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .pf2e-action-history-body .history-undo-btn:hover {
-  background: rgba(229, 57, 53, 0.25);
-  border-color: rgba(229, 57, 53, 0.65);
+  background: #7a2422;
+  border-color: rgba(229, 57, 53, 0.75);
   color: #ffffff;
 }
 
@@ -1143,4 +1143,17 @@
 .pf2e-action-history-body .history-empty i {
   font-size: 20px;
   opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action-icon.history-button,
+  .pf2e-action-history-body .history-tab,
+  .pf2e-action-history-body .history-entry,
+  .pf2e-action-history-body .history-undo-btn {
+    transition: none;
+  }
+
+  .action-icon.history-button:hover {
+    transform: none;
+  }
 }

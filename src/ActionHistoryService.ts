@@ -5,12 +5,13 @@ import {
     getForceBarrageInfo,
     isMoveAction
 } from "./ActionLogTypes.ts";
-import { SCOPE } from "./globals.ts";
 import { ActorManager } from "./ActorManager.ts";
 import { DBManager } from "./DBManager.ts";
 import { ComplexActionEngine } from "./complexActions/ComplexActionEngine.ts";
 import { SummonManager } from "./summons/index.ts";
 import { ChatMessageService } from "./chat/ChatMessageService.ts";
+
+export type HistoryCostType = "action" | "free" | "reaction";
 
 export interface HistoryDisplayItem {
     id: string;
@@ -20,7 +21,7 @@ export interface HistoryDisplayItem {
     depth: number;
     indentPx: number;
     glyph: string;
-    costType: "action" | "free" | "reaction";
+    costType: HistoryCostType;
     actionCount: number;
     label: string;
     turnContextText: string;
@@ -54,7 +55,7 @@ export interface BuildHistoryOptions {
     canSeeMessage?: (msgId: string) => boolean;
     isGM?: boolean;
     canModify?: boolean;
-    filter?: "combined" | "master" | string;
+    filter?: string;
 }
 
 interface SubordinateDescriptor {
@@ -79,6 +80,30 @@ interface MergedSourceEntry {
     orderIndex: number;
 }
 
+interface OwnerSlotFlags {
+    bonusSet: Set<ActionLogEntry>;
+    overspentSet: Set<ActionLogEntry>;
+}
+
+interface HistoryBuildContext {
+    masterId: string;
+    masterActorId: string;
+    isCombinedMode: boolean;
+    isMasterOnlyMode: boolean;
+    isSubordinateFilter: boolean;
+    isInputSubordinate: boolean;
+    isInputEidolon: boolean;
+    subCombatantId?: string;
+    subActorId?: string;
+    targetIsEidolon: boolean;
+    listedSubordinateActorIds: Set<string>;
+    hasListedEidolon: boolean;
+    imgByActorId: Map<string, string>;
+    slotFlagsByOwner: Map<string, OwnerSlotFlags>;
+    canSeeMessage?: (msgId: string) => boolean;
+    canModify: boolean;
+}
+
 function localizeOrFallback(key: string, fallback: string, data?: Record<string, string | number>): string {
     const i18n = (globalThis as any).game?.i18n;
     if (i18n) {
@@ -96,11 +121,11 @@ function localizeOrFallback(key: string, fallback: string, data?: Record<string,
 
 function escapeHtml(text: string): string {
     return text
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
 }
 
 export function getCombatantDisplayName(combatant: any): string {
@@ -115,12 +140,11 @@ export function getCombatantPortrait(combatant: any): string {
  * Returns the Pathfinder2eActions font glyph character for an action entry:
  * A (1 action), D (2 actions), T (3 actions), F (free action), R (reaction).
  */
-export function getActionGlyph(costType: "action" | "free" | "reaction", actionCount: number): string {
+export function getActionGlyph(costType: HistoryCostType, actionCount: number): string {
     if (costType === "reaction") return "R";
     if (costType === "free" || actionCount <= 0) return "F";
     if (actionCount === 1) return "A";
     if (actionCount === 2) return "D";
-    if (actionCount === 3) return "T";
     return "T";
 }
 
@@ -130,7 +154,7 @@ export function getActionGlyph(costType: "action" | "free" | "reaction", actionC
 export function getEntryCostMetadata(
     entry: ActionLogEntry,
     log?: readonly ActionLogEntry[]
-): { costType: "action" | "free" | "reaction"; actionCount: 0 | 1 | 2 | 3 } {
+): { costType: HistoryCostType; actionCount: 0 | 1 | 2 | 3 } {
     if (entry.type === "reaction" || entry.costType === "reaction") {
         return { costType: "reaction", actionCount: 0 };
     }
@@ -208,28 +232,27 @@ function resolveDisplayLabel(
     return label;
 }
 
-function collectSlotFlags(combatant: any, log: readonly ActionLogEntry[]): {
-    bonusSet: Set<ActionLogEntry>;
-    overspentSet: Set<ActionLogEntry>;
-} {
+function collectSlotFlags(combatant: any, log: readonly ActionLogEntry[]): OwnerSlotFlags {
     const bonusSet = new Set<ActionLogEntry>();
     const overspentSet = new Set<ActionLogEntry>();
 
-    if (combatant?.actor) {
-        const actionAlloc = ActorManager.allocateSlots(combatant, log, "action");
-        for (const slot of actionAlloc.slots) {
-            if (slot.spentBy && !slot.isBase) {
-                bonusSet.add(slot.spentBy);
-            }
-        }
-        for (const over of actionAlloc.overspent) {
-            overspentSet.add(over);
-        }
+    if (!combatant?.actor) {
+        return { bonusSet, overspentSet };
+    }
 
-        const reactionAlloc = ActorManager.allocateSlots(combatant, log, "reaction");
-        for (const over of reactionAlloc.overspent) {
-            overspentSet.add(over);
+    const actionAlloc = ActorManager.allocateSlots(combatant, log, "action");
+    for (const slot of actionAlloc.slots) {
+        if (slot.spentBy && !slot.isBase) {
+            bonusSet.add(slot.spentBy);
         }
+    }
+    for (const over of actionAlloc.overspent) {
+        overspentSet.add(over);
+    }
+
+    const reactionAlloc = ActorManager.allocateSlots(combatant, log, "reaction");
+    for (const over of reactionAlloc.overspent) {
+        overspentSet.add(over);
     }
 
     return { bonusSet, overspentSet };
@@ -238,24 +261,234 @@ function collectSlotFlags(combatant: any, log: readonly ActionLogEntry[]): {
 function resolveSubordinates(master: any): SubordinateDescriptor[] {
     if (!SummonManager.isEnabled()) return [];
 
-    const sources: SubordinateDescriptor[] = [];
     const minions = SummonManager.getSummonedMinionsForCombatant(master);
-    for (const minion of minions) {
+    return minions.map(minion => {
         const sharesPool = SummonManager.sharesControllerPool(minion);
-        const log = sharesPool ? [] : DBManager.getLog(minion as any);
-        sources.push({
+        return {
             combatant: minion,
             combatantId: minion.id,
             tokenId: minion.tokenId,
-            log,
+            log: sharesPool ? [] : DBManager.getLog(minion as any),
             actorId: minion.actorId,
             actorName: getCombatantDisplayName(minion),
             actorImg: getCombatantPortrait(minion),
             isEidolon: sharesPool
+        };
+    });
+}
+
+function collectMergedTopLevel(
+    master: any,
+    subordinates: SubordinateDescriptor[],
+    slotFlagsByOwner: Map<string, OwnerSlotFlags>
+): MergedSourceEntry[] {
+    const masterId = master?.id || "";
+    const masterActorId = master?.actorId ?? master?.actor?.id ?? master?.id;
+    const masterName = getCombatantDisplayName(master);
+    const masterImg = getCombatantPortrait(master);
+
+    const merged: MergedSourceEntry[] = [];
+    const masterLog = DBManager.getLog(master);
+    slotFlagsByOwner.set(masterId, collectSlotFlags(master, masterLog));
+    let orderCounter = 0;
+
+    for (const entry of masterLog) {
+        merged.push({
+            entry,
+            parentLog: masterLog,
+            ownerCombatant: master,
+            ownerCombatantId: masterId,
+            fallbackActorId: masterActorId,
+            fallbackActorName: masterName,
+            fallbackActorImg: masterImg,
+            orderIndex: orderCounter++
         });
     }
 
-    return sources;
+    for (const sub of subordinates) {
+        if (sub.isEidolon || sub.log.length === 0) continue;
+        slotFlagsByOwner.set(sub.combatantId, collectSlotFlags(sub.combatant, sub.log));
+        for (const entry of sub.log) {
+            merged.push({
+                entry,
+                parentLog: sub.log,
+                ownerCombatant: sub.combatant,
+                ownerCombatantId: sub.combatantId,
+                fallbackActorId: sub.actorId,
+                fallbackActorName: sub.actorName,
+                fallbackActorImg: sub.actorImg,
+                orderIndex: orderCounter++
+            });
+        }
+    }
+
+    merged.sort((a, b) => {
+        const seqA = typeof a.entry.seq === "number" ? a.entry.seq : Number.MAX_SAFE_INTEGER;
+        const seqB = typeof b.entry.seq === "number" ? b.entry.seq : Number.MAX_SAFE_INTEGER;
+        return seqA !== seqB ? seqA - seqB : a.orderIndex - b.orderIndex;
+    });
+
+    return merged;
+}
+
+function isSubordinateEntry(
+    entry: ActionLogEntry,
+    ownerCombatantId: string,
+    masterId: string,
+    masterActorId: string,
+    resolvedActorId?: string
+): boolean {
+    return Boolean(
+        (resolvedActorId && masterActorId && resolvedActorId !== masterActorId) ||
+        entry.isEidolon ||
+        entry.isCompanion ||
+        (ownerCombatantId && ownerCombatantId !== masterId)
+    );
+}
+
+function isSubordinateListed(entry: ActionLogEntry, resolvedActorId: string | undefined, ctx: HistoryBuildContext): boolean {
+    if (entry.isEidolon) {
+        return ctx.hasListedEidolon || Boolean(resolvedActorId && ctx.listedSubordinateActorIds.has(resolvedActorId));
+    }
+    return Boolean(resolvedActorId && ctx.listedSubordinateActorIds.has(resolvedActorId));
+}
+
+function entryBelongsToTargetSubordinate(entry: ActionLogEntry, ownerCombatantId: string, ctx: HistoryBuildContext): boolean {
+    if (!ctx.isSubordinateFilter) return true;
+    if (ctx.subCombatantId && ownerCombatantId === ctx.subCombatantId) return true;
+    if (entry.actorId && ctx.subActorId && entry.actorId === ctx.subActorId) return true;
+    if (ctx.targetIsEidolon && entry.isEidolon) return true;
+    return ctx.isInputSubordinate && ctx.isInputEidolon && Boolean(entry.isEidolon);
+}
+
+function hasMatchingSubordinateChild(entry: ActionLogEntry, ctx: HistoryBuildContext): boolean {
+    const children = entry.ComplexActionState?.orderedActivityChildActions;
+    if (!children || children.length === 0) return false;
+    return children.some(child =>
+        entryBelongsToTargetSubordinate(child, ctx.masterId, ctx) || hasMatchingSubordinateChild(child, ctx)
+    );
+}
+
+function shouldIncludeEntry(
+    entry: ActionLogEntry,
+    ownerCombatantId: string,
+    resolvedActorId: string | undefined,
+    ctx: HistoryBuildContext
+): boolean {
+    const isSub = isSubordinateEntry(entry, ownerCombatantId, ctx.masterId, ctx.masterActorId, resolvedActorId);
+    if (isSub && !isSubordinateListed(entry, resolvedActorId, ctx)) {
+        return false;
+    }
+    if (ctx.isMasterOnlyMode && isSub) {
+        return false;
+    }
+    if (ctx.isSubordinateFilter) {
+        return entryBelongsToTargetSubordinate(entry, ownerCombatantId, ctx) || hasMatchingSubordinateChild(entry, ctx);
+    }
+    return true;
+}
+
+function createHistoryDisplayItem(
+    entry: ActionLogEntry,
+    depth: number,
+    parentLog: readonly ActionLogEntry[],
+    ownerCombatantId: string,
+    sequenceLabel: string,
+    fallbackActorId: string | undefined,
+    fallbackActorName: string | undefined,
+    fallbackActorImg: string | undefined,
+    ctx: HistoryBuildContext
+): HistoryDisplayItem {
+    const ownerFlags = ctx.slotFlagsByOwner.get(ownerCombatantId);
+    const { costType, actionCount } = getEntryCostMetadata(entry, parentLog);
+    const isSystem = entry.type === "system" || entry.msgId === "System";
+    const isSecret = Boolean(!isSystem && ctx.canSeeMessage && entry.msgId && !ctx.canSeeMessage(entry.msgId));
+
+    const resolvedActorId = entry.actorId ?? fallbackActorId;
+    const resolvedActorName = entry.actorName ?? fallbackActorName;
+    const resolvedActorImg = (resolvedActorId ? ctx.imgByActorId.get(resolvedActorId) : undefined) ?? fallbackActorImg;
+    const isSubordinate = isSubordinateEntry(entry, ownerCombatantId, ctx.masterId, ctx.masterActorId, resolvedActorId);
+    const showActorBadge = ctx.isCombinedMode && isSubordinate && Boolean(resolvedActorName) && !isSecret;
+
+    const showContext = depth === 0 && (costType === "reaction" || Boolean(entry.turnContext));
+    const canUndo = ctx.canModify && !isSystem && !isMoveAction(entry.msgId) && depth === 0 && Boolean(entry.msgId);
+
+    return {
+        id: entry.id || entry.msgId,
+        msgId: entry.msgId,
+        seq: entry.seq ?? 0,
+        sequenceLabel,
+        depth,
+        indentPx: depth * 16,
+        glyph: getActionGlyph(costType, actionCount),
+        costType,
+        actionCount,
+        label: resolveDisplayLabel(entry, parentLog, isSecret, showActorBadge || ctx.isSubordinateFilter),
+        turnContextText: showContext ? formatTurnContext(entry.turnContext, entry.round) : "",
+        round: entry.round,
+        actorId: resolvedActorId,
+        actorName: resolvedActorName,
+        actorImg: resolvedActorImg,
+        isSubordinate,
+        showActorBadge,
+        isCombinedSubordinateRow: ctx.isCombinedMode && depth === 0 && isSubordinate,
+        ownerCombatantId,
+        isBonusAction: Boolean(entry.isBonusAction || ownerFlags?.bonusSet.has(entry)),
+        isOverspend: Boolean(entry.isOverspend || ownerFlags?.overspentSet.has(entry)),
+        isSystem,
+        isEidolon: Boolean(entry.isEidolon),
+        isClickable: !isSystem && ChatMessageService.isClickableMessageId(entry.msgId),
+        canUndo,
+        entry
+    };
+}
+
+function appendEntryTree(
+    items: HistoryDisplayItem[],
+    entry: ActionLogEntry,
+    depth: number,
+    parentLog: readonly ActionLogEntry[],
+    ownerCombatantId: string,
+    sequenceLabel: string,
+    fallbackActorId: string | undefined,
+    fallbackActorName: string | undefined,
+    fallbackActorImg: string | undefined,
+    ctx: HistoryBuildContext
+): void {
+    const displayItem = createHistoryDisplayItem(
+        entry,
+        depth,
+        parentLog,
+        ownerCombatantId,
+        sequenceLabel,
+        fallbackActorId,
+        fallbackActorName,
+        fallbackActorImg,
+        ctx
+    );
+    items.push(displayItem);
+
+    const childActions = entry.ComplexActionState?.orderedActivityChildActions;
+    if (!childActions || childActions.length === 0) return;
+
+    for (const child of childActions) {
+        const childActorId = child.actorId ?? displayItem.actorId;
+        if (!shouldIncludeEntry(child, ownerCombatantId, childActorId, ctx)) {
+            continue;
+        }
+        appendEntryTree(
+            items,
+            child,
+            depth + 1,
+            childActions,
+            ownerCombatantId,
+            "",
+            displayItem.actorId,
+            displayItem.actorName,
+            displayItem.actorImg,
+            ctx
+        );
+    }
 }
 
 /**
@@ -315,8 +548,6 @@ export function buildChronologicalHistory(
     const master = c.controllerCombatant ?? combatant;
     const masterId = master?.id || "";
     const masterActorId = master?.actorId ?? master?.actor?.id ?? master?.id;
-    const masterName = getCombatantDisplayName(master);
-    const masterImg = getCombatantPortrait(master);
 
     const activeFilter = options.filter ?? (isInputSubordinate ? c.id : "combined");
     const isCombinedMode = activeFilter === "combined";
@@ -327,221 +558,56 @@ export function buildChronologicalHistory(
     const targetSub = isSubordinateFilter
         ? subordinates.find(s => s.combatantId === activeFilter || s.actorId === activeFilter)
         : undefined;
-    const subCombatantId = targetSub?.combatantId ?? (isSubordinateFilter ? activeFilter : undefined);
-    const subActorId = targetSub?.actorId ?? (isInputSubordinate ? (c.actorId ?? c.actor?.id ?? c.id) : undefined);
 
     const imgByActorId = new Map<string, string>();
-    if (masterActorId) imgByActorId.set(masterActorId, masterImg);
+    if (masterActorId) imgByActorId.set(masterActorId, getCombatantPortrait(master));
     for (const sub of subordinates) {
         if (sub.actorId && sub.actorImg) imgByActorId.set(sub.actorId, sub.actorImg);
     }
 
-    const mergedTopLevel: MergedSourceEntry[] = [];
-    const slotFlagsByOwner = new Map<string, { bonusSet: Set<ActionLogEntry>; overspentSet: Set<ActionLogEntry> }>();
-
-    const masterLog = DBManager.getLog(master);
-    slotFlagsByOwner.set(masterId, collectSlotFlags(master, masterLog));
-    let orderCounter = 0;
-    for (const entry of masterLog) {
-        mergedTopLevel.push({
-            entry,
-            parentLog: masterLog,
-            ownerCombatant: master,
-            ownerCombatantId: masterId,
-            fallbackActorId: masterActorId,
-            fallbackActorName: masterName,
-            fallbackActorImg: masterImg,
-            orderIndex: orderCounter++
-        });
-    }
-
-    for (const sub of subordinates) {
-        if (sub.isEidolon || sub.log.length === 0) continue;
-        slotFlagsByOwner.set(sub.combatantId, collectSlotFlags(sub.combatant, sub.log));
-        for (const entry of sub.log) {
-            mergedTopLevel.push({
-                entry,
-                parentLog: sub.log,
-                ownerCombatant: sub.combatant,
-                ownerCombatantId: sub.combatantId,
-                fallbackActorId: sub.actorId,
-                fallbackActorName: sub.actorName,
-                fallbackActorImg: sub.actorImg,
-                orderIndex: orderCounter++
-            });
-        }
-    }
-
+    const slotFlagsByOwner = new Map<string, OwnerSlotFlags>();
+    const mergedTopLevel = collectMergedTopLevel(master, subordinates, slotFlagsByOwner);
     if (mergedTopLevel.length === 0) return [];
 
-    // Sort ascending by `seq`, preserving relative insertion order for entries without `seq`
-    mergedTopLevel.sort((a, b) => {
-        const seqA = typeof a.entry.seq === "number" ? a.entry.seq : Number.MAX_SAFE_INTEGER;
-        const seqB = typeof b.entry.seq === "number" ? b.entry.seq : Number.MAX_SAFE_INTEGER;
-        if (seqA !== seqB) return seqA - seqB;
-        return a.orderIndex - b.orderIndex;
-    });
-
-    const isSubordinateEntryCheck = (entry: ActionLogEntry, ownerCombatantId: string, resolvedActorId?: string): boolean => {
-        return Boolean(
-            (resolvedActorId && masterActorId && resolvedActorId !== masterActorId) ||
-            entry.isEidolon ||
-            entry.isCompanion ||
-            (ownerCombatantId && ownerCombatantId !== masterId)
-        );
+    const ctx: HistoryBuildContext = {
+        masterId,
+        masterActorId,
+        isCombinedMode,
+        isMasterOnlyMode,
+        isSubordinateFilter,
+        isInputSubordinate,
+        isInputEidolon: Boolean(c.isEidolon),
+        subCombatantId: targetSub?.combatantId ?? (isSubordinateFilter ? activeFilter : undefined),
+        subActorId: targetSub?.actorId ?? (isInputSubordinate ? (c.actorId ?? c.actor?.id ?? c.id) : undefined),
+        targetIsEidolon: Boolean(targetSub?.isEidolon),
+        listedSubordinateActorIds: new Set(subordinates.map(s => s.actorId).filter((id): id is string => Boolean(id))),
+        hasListedEidolon: subordinates.some(s => s.isEidolon),
+        imgByActorId,
+        slotFlagsByOwner,
+        canSeeMessage: options.canSeeMessage,
+        canModify: options.canModify ?? Boolean(options.isGM)
     };
 
-    const entryBelongsToTargetSubordinate = (entry: ActionLogEntry, ownerCombatantId: string): boolean => {
-        if (!isSubordinateFilter) return true;
-        if (subCombatantId && ownerCombatantId === subCombatantId) return true;
-        if (entry.actorId && subActorId && entry.actorId === subActorId) return true;
-        if (targetSub?.isEidolon && entry.isEidolon) return true;
-        if (isInputSubordinate && c.isEidolon && entry.isEidolon) return true;
-        return false;
-    };
-
-    const hasMatchingSubordinateChild = (entry: ActionLogEntry): boolean => {
-        const children = entry.ComplexActionState?.orderedActivityChildActions;
-        if (!children || children.length === 0) return false;
-        return children.some(child =>
-            entryBelongsToTargetSubordinate(child, masterId) || hasMatchingSubordinateChild(child)
-        );
-    };
-
-    const listedSubordinateActorIds = new Set(
-        subordinates.map(s => s.actorId).filter((id): id is string => Boolean(id))
-    );
-    const hasListedEidolon = subordinates.some(s => s.isEidolon);
-
-    const isSubordinateListed = (entry: ActionLogEntry, resolvedActorId?: string): boolean => {
-        if (entry.isEidolon) return hasListedEidolon || (Boolean(resolvedActorId) && listedSubordinateActorIds.has(resolvedActorId!));
-        if (resolvedActorId && listedSubordinateActorIds.has(resolvedActorId)) return true;
-        return false;
-    };
-
-    const isGM = Boolean(options.isGM);
-    const canModify = options.canModify ?? isGM;
     const items: HistoryDisplayItem[] = [];
     let topSequence = 0;
 
-    const appendEntry = (
-        entry: ActionLogEntry,
-        depth: number,
-        parentLog: readonly ActionLogEntry[],
-        ownerCombatantId: string,
-        fallbackActorId?: string,
-        fallbackActorName?: string,
-        fallbackActorImg?: string
-    ) => {
-        const ownerFlags = slotFlagsByOwner.get(ownerCombatantId);
-        const { costType, actionCount } = getEntryCostMetadata(entry, parentLog);
-        const glyph = getActionGlyph(costType, actionCount);
-        const isSystem = entry.type === "system" || entry.msgId === "System";
-        const isSecret = Boolean(
-            !isSystem &&
-            options.canSeeMessage &&
-            entry.msgId &&
-            !options.canSeeMessage(entry.msgId)
-        );
-
-        const resolvedActorId = entry.actorId ?? fallbackActorId;
-        const resolvedActorName = entry.actorName ?? fallbackActorName;
-        const resolvedActorImg = (resolvedActorId ? imgByActorId.get(resolvedActorId) : undefined) ?? fallbackActorImg;
-        const isSubordinate = isSubordinateEntryCheck(entry, ownerCombatantId, resolvedActorId);
-
-        const showActorBadge = isCombinedMode && isSubordinate && Boolean(resolvedActorName) && !isSecret;
-        const isCombinedSubordinateRow = isCombinedMode && depth === 0 && isSubordinate;
-        const label = resolveDisplayLabel(entry, parentLog, isSecret, showActorBadge || isSubordinateFilter);
-        const showContext = depth === 0 && (costType === "reaction" || Boolean(entry.turnContext));
-        const turnContextText = showContext ? formatTurnContext(entry.turnContext, entry.round) : "";
-
-        let sequenceLabel = "";
-        if (depth === 0) {
-            topSequence++;
-            sequenceLabel = `${topSequence}.`;
-        }
-
-        const isMovement = isMoveAction(entry.msgId);
-        const canUndo = canModify && !isSystem && !isMovement && depth === 0 && Boolean(entry.msgId);
-
-        items.push({
-            id: entry.id || entry.msgId,
-            msgId: entry.msgId,
-            seq: entry.seq ?? 0,
-            sequenceLabel,
-            depth,
-            indentPx: depth * 16,
-            glyph,
-            costType,
-            actionCount,
-            label,
-            turnContextText,
-            round: entry.round,
-            actorId: resolvedActorId,
-            actorName: resolvedActorName,
-            actorImg: resolvedActorImg,
-            isSubordinate,
-            showActorBadge,
-            isCombinedSubordinateRow,
-            ownerCombatantId,
-            isBonusAction: Boolean(entry.isBonusAction || ownerFlags?.bonusSet.has(entry)),
-            isOverspend: Boolean(entry.isOverspend || ownerFlags?.overspentSet.has(entry)),
-            isSystem,
-            isEidolon: Boolean(entry.isEidolon),
-            isClickable: !isSystem && ChatMessageService.isClickableMessageId(entry.msgId),
-            canUndo,
-            entry
-        });
-
-        const childActions = entry.ComplexActionState?.orderedActivityChildActions;
-        if (childActions && childActions.length > 0) {
-            for (const child of childActions) {
-                const childActorId = child.actorId ?? resolvedActorId;
-                const childIsSub = isSubordinateEntryCheck(child, ownerCombatantId, childActorId);
-                if (childIsSub && !isSubordinateListed(child, childActorId)) {
-                    continue;
-                }
-                if (isMasterOnlyMode && childIsSub) {
-                    continue;
-                }
-                if (isSubordinateFilter && !entryBelongsToTargetSubordinate(child, ownerCombatantId) && !hasMatchingSubordinateChild(child)) {
-                    continue;
-                }
-                appendEntry(
-                    child,
-                    depth + 1,
-                    childActions,
-                    ownerCombatantId,
-                    resolvedActorId,
-                    resolvedActorName,
-                    resolvedActorImg
-                );
-            }
-        }
-    };
-
     for (const item of mergedTopLevel) {
         const entryActorId = item.entry.actorId ?? item.fallbackActorId;
-        const entryIsSub = isSubordinateEntryCheck(item.entry, item.ownerCombatantId, entryActorId);
-
-        if (entryIsSub && !isSubordinateListed(item.entry, entryActorId)) {
+        if (!shouldIncludeEntry(item.entry, item.ownerCombatantId, entryActorId, ctx)) {
             continue;
         }
-        if (isMasterOnlyMode && entryIsSub) {
-            continue;
-        }
-        if (isSubordinateFilter && !entryBelongsToTargetSubordinate(item.entry, item.ownerCombatantId) && !hasMatchingSubordinateChild(item.entry)) {
-            continue;
-        }
-
-        appendEntry(
+        topSequence++;
+        appendEntryTree(
+            items,
             item.entry,
             0,
             item.parentLog,
             item.ownerCombatantId,
+            `${topSequence}.`,
             item.fallbackActorId,
             item.fallbackActorName,
-            item.fallbackActorImg
+            item.fallbackActorImg,
+            ctx
         );
     }
 

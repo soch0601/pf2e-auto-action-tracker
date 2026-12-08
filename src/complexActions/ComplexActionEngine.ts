@@ -449,9 +449,12 @@ export class ComplexActionEngine {
             if (!leaf || leaf.isClosed) return { claimed: false, delegated: false };
 
             if (leaf.actorRole) {
-                const incomingRole = incoming.action?.isEidolon
-                    ? 'eidolon'
-                    : (incoming.action?.isCompanion ? 'companion' : 'summoner');
+                let incomingRole: 'summoner' | 'eidolon' | 'companion' = 'summoner';
+                if (incoming.action?.isEidolon) {
+                    incomingRole = 'eidolon';
+                } else if (incoming.action?.isCompanion) {
+                    incomingRole = 'companion';
+                }
                 if (leaf.actorRole !== incomingRole) {
                     return { claimed: false, delegated: false };
                 }

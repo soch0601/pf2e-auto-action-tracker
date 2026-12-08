@@ -10,10 +10,15 @@ import { findCombatantById } from "../foundryCompat.ts";
 import { ChatMessageService } from "../chat/ChatMessageService.ts";
 import { SummonManager } from "../summons/index.ts";
 
+class FallbackApplicationV2 {
+    render(_options?: any): any { return this; }
+    close(_options?: any): any { return Promise.resolve(this); }
+}
+
 const foundryApi = (globalThis as any).foundry?.applications?.api;
 const ApplicationV2Base: any = (foundryApi?.HandlebarsApplicationMixin && foundryApi?.ApplicationV2)
     ? foundryApi.HandlebarsApplicationMixin(foundryApi.ApplicationV2)
-    : class {};
+    : FallbackApplicationV2;
 
 function localizeOrFallback(key: string, fallback: string, data?: Record<string, string | number>): string {
     const i18n = (globalThis as any).game?.i18n;
@@ -31,13 +36,13 @@ function localizeOrFallback(key: string, fallback: string, data?: Record<string,
 }
 
 export class ActionHistoryApp extends ApplicationV2Base {
-    private static instances = new Map<string, ActionHistoryApp>();
+    private static readonly instances = new Map<string, ActionHistoryApp>();
 
-    private combatantId: string;
+    private readonly combatantId: string;
     private combatantRef: any;
     private activeTab: string;
 
-    static DEFAULT_OPTIONS = {
+    static readonly DEFAULT_OPTIONS = {
         classes: ["pf2e-action-history-app"],
         tag: "div",
         window: {
@@ -55,7 +60,7 @@ export class ActionHistoryApp extends ApplicationV2Base {
         }
     };
 
-    static PARTS = {
+    static readonly PARTS = {
         body: {
             template: `modules/${SCOPE}/templates/action-history.hbs`
         }
@@ -133,17 +138,15 @@ export class ActionHistoryApp extends ApplicationV2Base {
     static async closeAll(): Promise<void> {
         const open = Array.from(this.instances.values());
         this.instances.clear();
-        for (const instance of open) {
-            await instance.close?.();
-        }
+        await Promise.all(open.map(instance => instance.close?.()));
     }
 
-    async close(options?: any): Promise<any> {
+    close(options?: any): Promise<any> {
         ActionHistoryApp.instances.delete(this.combatantId);
-        return super.close?.(options);
+        return super.close?.(options) ?? Promise.resolve(this);
     }
 
-    async _prepareContext(_options: any): Promise<Record<string, any>> {
+    _prepareContext(_options: any): Promise<Record<string, any>> {
         const combatant = this.resolveCombatant();
         const actorName = getCombatantDisplayName(combatant);
         const actorImg = getCombatantPortrait(combatant);
@@ -174,7 +177,7 @@ export class ActionHistoryApp extends ApplicationV2Base {
             filter: tabs.length > 0 ? this.activeTab : "combined"
         });
 
-        return {
+        return Promise.resolve({
             actorName,
             actorImg,
             roundLabel,
@@ -188,7 +191,7 @@ export class ActionHistoryApp extends ApplicationV2Base {
                 bonus: localizeOrFallback("PF2E_ACTION_TRACKER.History.BonusBadge", "Quickened"),
                 overspend: localizeOrFallback("PF2E_ACTION_TRACKER.History.OverspendBadge", "Overspent")
             }
-        };
+        });
     }
 
     private static async onSelectTab(this: ActionHistoryApp, event: Event, target: HTMLElement): Promise<void> {
