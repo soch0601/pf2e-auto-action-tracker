@@ -43,9 +43,8 @@ export function isEidolonActor(actor: any): boolean {
 export function getSummonerInfoFromActor(actor: any, tokenDoc?: any): { id?: string; uuid?: string } | undefined {
     if (!actor && !tokenDoc) return undefined;
     const saInfo =
-        actor?.getFlag?.(SUMMONS_ASSISTANT_ID, "summoner") ??
-        actor?.flags?.[SUMMONS_ASSISTANT_ID]?.summoner ??
-        tokenDoc?.actor?.flags?.[SUMMONS_ASSISTANT_ID]?.summoner;
+        SettingsManager.getOtherModuleFlag(actor, SUMMONS_ASSISTANT_ID, "summoner") ??
+        SettingsManager.getOtherModuleFlag(tokenDoc?.actor, SUMMONS_ASSISTANT_ID, "summoner");
     if (saInfo?.id || saInfo?.uuid) return saInfo;
 
     const fallbackId =

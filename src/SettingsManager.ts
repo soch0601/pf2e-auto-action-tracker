@@ -199,10 +199,32 @@ export class SettingsManager {
     }
 
     /**
+     * Checks if a given module is installed and active.
+     */
+    static isModuleActive(moduleId: string): boolean {
+        return Boolean((game as any)?.modules?.get?.(moduleId)?.active);
+    }
+
+    /**
+     * Safely reads a flag from an external module scope without throwing when that module is
+     * inactive or not installed (Foundry throws on `getFlag` for inactive module scopes).
+     * Note: Intended for module IDs only; system/core scopes (e.g. "pf2e", "core") are not in
+     * `game.modules` and will fall back to reading `doc.flags?.[moduleId]?.[key]` directly.
+     */
+    static getOtherModuleFlag(doc: any, moduleId: string, key: string): any {
+        if (!doc) return undefined;
+        if (this.isModuleActive(moduleId) && typeof doc.getFlag === "function") {
+            const val = doc.getFlag(moduleId, key);
+            if (val !== undefined) return val;
+        }
+        return doc.flags?.[moduleId]?.[key];
+    }
+
+    /**
      * Checks if PF2e Summons Assistant module is installed and active
      */
     static isSummonsAssistantActive(): boolean {
-        return Boolean((game as any)?.modules?.get?.("pf2e-summons-assistant")?.active);
+        return this.isModuleActive("pf2e-summons-assistant");
     }
 
     /**
@@ -219,7 +241,7 @@ export class SettingsManager {
      * Checks if PF2e Companion Compendia module is installed and active
      */
     static isCompanionCompendiaActive(): boolean {
-        return Boolean((game as any)?.modules?.get?.("pf2e-animal-companions")?.active);
+        return this.isModuleActive("pf2e-animal-companions");
     }
 
     /**
@@ -255,7 +277,7 @@ export class SettingsManager {
      * Checks if Rideable module is installed and active.
      */
     static isRideableActive(): boolean {
-        return Boolean((game as any)?.modules?.get?.("Rideable")?.active);
+        return this.isModuleActive("Rideable");
     }
 
     /**

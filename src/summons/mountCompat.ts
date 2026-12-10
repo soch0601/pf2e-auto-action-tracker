@@ -18,9 +18,7 @@ export function isMountsTrackingEnabled(): boolean {
  */
 export function getRideableRiderIds(mountTokenDoc: any): string[] {
     if (!mountTokenDoc) return [];
-    const raw =
-        mountTokenDoc.getFlag?.(RIDEABLE_MODULE_ID, "RidersFlag") ??
-        mountTokenDoc.flags?.[RIDEABLE_MODULE_ID]?.RidersFlag;
+    const raw = SettingsManager.getOtherModuleFlag(mountTokenDoc, RIDEABLE_MODULE_ID, "RidersFlag");
     if (!Array.isArray(raw)) return [];
     return raw.filter((id): id is string => typeof id === "string" && id.length > 0);
 }

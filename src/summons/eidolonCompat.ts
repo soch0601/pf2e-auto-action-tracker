@@ -22,10 +22,8 @@ export function isEligibleEidolonActor(actor: any, _tokenDoc?: any): boolean {
  * Extracts a master/summoner actor reference from PF2e Toolbelt Shared Data flags if present.
  */
 function getToolbeltMasterRef(actor: any): string | undefined {
-    const tb = actor?.getFlag?.("pf2e-toolbelt", "sharedData")
-        ?? actor?.flags?.["pf2e-toolbelt"]?.sharedData
-        ?? actor?.getFlag?.("pf2e-toolbelt", "share")
-        ?? actor?.flags?.["pf2e-toolbelt"]?.share;
+    const tb = SettingsManager.getOtherModuleFlag(actor, "pf2e-toolbelt", "sharedData")
+        ?? SettingsManager.getOtherModuleFlag(actor, "pf2e-toolbelt", "share");
 
     if (typeof tb?.master === "string" && tb.master) return tb.master;
     if (typeof tb?.masterUuid === "string" && tb.masterUuid) return tb.masterUuid;
