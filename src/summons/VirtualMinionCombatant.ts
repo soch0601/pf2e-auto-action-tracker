@@ -1,4 +1,5 @@
 import { SCOPE } from "../globals.ts";
+import { SettingsManager } from "../SettingsManager.ts";
 import type { ActorPF2e } from "module-helpers";
 import { MINION_ID_PREFIX, isEidolonActor } from "./summonCompat.ts";
 import { isAnimalCompanionActor, isMatureAnimalCompanion } from "./animalCompanionCompat.ts";
@@ -100,12 +101,13 @@ export class VirtualMinionCombatant {
         if (scope === SCOPE) {
             const store = this.getMinionFlagStore();
             if (key in store) return store[key];
+            if (typeof this.tokenDoc.getFlag === "function") {
+                const val = this.tokenDoc.getFlag(scope, key);
+                if (val !== undefined) return val;
+            }
+            return this.tokenDoc.flags?.[scope]?.[key];
         }
-        if (typeof this.tokenDoc.getFlag === "function") {
-            const val = this.tokenDoc.getFlag(scope, key);
-            if (val !== undefined) return val;
-        }
-        return this.tokenDoc.flags?.[scope]?.[key];
+        return SettingsManager.getOtherModuleFlag(this.tokenDoc, scope, key);
     }
 
     async setFlag(scope: string, key: string, value: any): Promise<any> {
