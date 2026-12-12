@@ -2,6 +2,11 @@
 
 All notable changes to **PF2E Automated Action Tracker** are documented in this file.
 
+## [v0.23.0] - 2026-12-12
+feat/52 - Add enable/disable per client/user groups (#100)
+
+* feat/52 - Add enable/disable per client/user groups
+
 ## [v0.22.1] - 2026-12-10
 fix/98: Fix an error with bad reference to other module flag - add safeguard check to all external module flag checks (#99)
 
