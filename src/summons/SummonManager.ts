@@ -509,8 +509,22 @@ export class SummonManager {
         return 0;
     }
 
-    private static formatDrainLabel(isParalyzed: boolean, stunnedVal: number, slowedVal: number): string {
-        if (isParalyzed) return "Paralyzed";
+    private static getIncapacitatingConditionLabel(actor: any): string | null {
+        const conditions: Array<{ slug: string; label: string }> = [
+            { slug: "paralyzed", label: "Paralyzed" },
+            { slug: "unconscious", label: "Unconscious" },
+            { slug: "petrified", label: "Petrified" }
+        ];
+        for (const cond of conditions) {
+            if (actor?.hasCondition?.(cond.slug) || this.findActorCondition(actor, cond.slug)) {
+                return cond.label;
+            }
+        }
+        return null;
+    }
+
+    private static formatDrainLabel(incapLabel: string | null, stunnedVal: number, slowedVal: number): string {
+        if (incapLabel) return incapLabel;
         if (stunnedVal > 0 && slowedVal > 0) return `Stunned ${stunnedVal} & Slowed ${slowedVal}`;
         if (stunnedVal > 0) return `Stunned ${stunnedVal}`;
         return `Slowed ${slowedVal}`;
@@ -529,9 +543,9 @@ export class SummonManager {
         const stunnedVal = this.getActorConditionValue(actor, stunnedCondition, "stunned");
         const slowedCondition = this.findActorCondition(actor, "slowed");
         const slowedVal = this.getActorConditionValue(actor, slowedCondition, "slowed");
-        const isParalyzed = Boolean(actor.hasCondition?.("paralyzed") || this.findActorCondition(actor, "paralyzed"));
+        const incapLabel = this.getIncapacitatingConditionLabel(actor);
 
-        const totalDrain = isParalyzed ? maxAvailable : Math.max(stunnedVal, slowedVal);
+        const totalDrain = incapLabel ? maxAvailable : Math.max(stunnedVal, slowedVal);
         if (totalDrain > 0) {
             currentLogs.unshift({
                 id: "System",
@@ -541,7 +555,7 @@ export class SummonManager {
                 type: "system",
                 cost: Math.min(totalDrain, maxAvailable),
                 msgId: "System",
-                label: this.formatDrainLabel(isParalyzed, stunnedVal, slowedVal),
+                label: this.formatDrainLabel(incapLabel, stunnedVal, slowedVal),
                 isQuickenedEligible: true,
                 category: "system",
                 linkedMessages: []

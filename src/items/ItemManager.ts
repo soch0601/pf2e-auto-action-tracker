@@ -4,6 +4,10 @@ import { ActionManager } from "../ActionManager.ts";
 import { enqueueAction } from "../actionQueue.ts";
 
 export class ItemManager {
+    private static isTrackedConditionSlug(slug: string | undefined): boolean {
+        return slug === "stunned" || slug === "paralyzed" || slug === "unconscious" || slug === "petrified";
+    }
+
     public static async handleCreateItem(item: any) {
         if (!isCurrentUserActiveGM()) return;
         if (item.type !== "condition" && item.type !== "effect") return;
@@ -35,7 +39,7 @@ export class ItemManager {
             }
         }
 
-        if (item.slug === "stunned" || item.slug === "paralyzed") {
+        if (this.isTrackedConditionSlug(item.slug)) {
             enqueueAction(c.id, async () => await ActionManager.handleConditionChange(combatant));
         }
     }
@@ -44,7 +48,7 @@ export class ItemManager {
         if (!isCurrentUserActiveGM()) return;
         if (item.type !== "condition" && item.type !== "effect") return;
 
-        if (item.slug === "stunned" || item.slug === "paralyzed") {
+        if (this.isTrackedConditionSlug(item.slug)) {
             if (updateData.system?.value !== undefined) {
                 const actor = item.parent;
                 if (!actor) return;
@@ -62,7 +66,7 @@ export class ItemManager {
         if (!isCurrentUserActiveGM()) return;
         if (item.type !== "condition" && item.type !== "effect") return;
 
-        if (item.slug === "stunned" || item.slug === "paralyzed") {
+        if (this.isTrackedConditionSlug(item.slug)) {
             const actor = item.parent;
             if (!actor) return;
 
