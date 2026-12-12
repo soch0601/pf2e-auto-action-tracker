@@ -989,6 +989,26 @@ export class ActionManager {
     }
 
 
+    private static readonly INCAPACITATING_CONDITIONS: ReadonlyArray<{ slug: string; label: string }> = [
+        { slug: "paralyzed", label: "Paralyzed" },
+        { slug: "unconscious", label: "Unconscious" },
+        { slug: "petrified", label: "Petrified" }
+    ];
+
+    private static getIncapacitatingConditionLabel(actor: any): string | null {
+        if (!actor?.hasCondition) return null;
+        for (const cond of this.INCAPACITATING_CONDITIONS) {
+            if (actor.hasCondition(cond.slug)) return cond.label;
+        }
+        return null;
+    }
+
+    private static isIncapacitatingDrainEntry(entry: ActionLogEntry): boolean {
+        return entry.type === 'system'
+            && entry.category === 'system'
+            && this.INCAPACITATING_CONDITIONS.some(c => c.label === entry.label);
+    }
+
     /**
      * Determine how many actions / reactions to drain from slows/starts, and logs the system action accordingly
      */
@@ -996,7 +1016,7 @@ export class ActionManager {
         const actor = (combatant as any).actor!;
         const stunnedVal = ActorManager.getConditionValue(actor, "stunned");
         const slowedVal = ActorManager.getConditionValue(actor, "slowed");
-        const isParalyzed = actor.hasCondition("paralyzed");
+        const incapLabel = this.getIncapacitatingConditionLabel(actor);
         const maxActions = ActorManager.getMaxActions(combatant, quickenedOverride);
 
         const logEntries: ActionLogEntry[] = [];
@@ -1004,20 +1024,23 @@ export class ActionManager {
         let reactionsSpent = 0;
 
         // Action Drain
-        const totalDrain = isParalyzed ? maxActions : Math.max(stunnedVal, slowedVal);
+        const totalDrain = incapLabel ? maxActions : Math.max(stunnedVal, slowedVal);
         if (totalDrain > 0) {
             actionsSpent = Math.min(totalDrain, maxActions);
-            const label = isParalyzed ? "Paralyzed" :
+            const label = incapLabel ?? (
                 (stunnedVal > 0 && slowedVal > 0) ? `Stunned ${stunnedVal} & Slowed ${slowedVal}` :
-                    (stunnedVal > 0 ? `Stunned ${stunnedVal}` : `Slowed ${slowedVal}`);
+                    (stunnedVal > 0 ? `Stunned ${stunnedVal}` : `Slowed ${slowedVal}`)
+            );
 
             logEntries.push({ type: 'system', cost: actionsSpent, msgId: "System", label, isQuickenedEligible: true, category: "system", linkedMessages: [] });
         }
 
         // Reaction Drain
-        if (isParalyzed || stunnedVal > maxActions) {
+        if (incapLabel || stunnedVal > maxActions) {
             reactionsSpent = ActorManager.getSlots(combatant, 'reaction').length;
-            logEntries.push({ type: 'reaction', cost: reactionsSpent, msgId: "System", label: `${isParalyzed ? 'Paralyzed' : 'Stunned'}: Reaction Lost`, isQuickenedEligible: false, category: "system", linkedMessages: [] });
+            if (reactionsSpent > 0) {
+                logEntries.push({ type: 'reaction', cost: reactionsSpent, msgId: "System", label: `${incapLabel ?? 'Stunned'}: Reaction Lost`, isQuickenedEligible: false, category: "system", linkedMessages: [] });
+            }
         }
 
         return { logEntries, actionsSpent, reactionsSpent };
@@ -1031,37 +1054,71 @@ export class ActionManager {
         const actor = c.actor as ActorPF2e | undefined;
         if (!actor) return;
 
-        // Minions have 0 reaction slots and cannot take reactions, so they never lose a reaction to Stunned/Paralyzed/Slowed
-        if (SummonManager.isMinion(combatant)) return;
-
         const stunnedVal = ActorManager.getConditionValue(actor, "stunned");
-        const isParalyzed = actor.hasCondition("paralyzed");
+        const incapLabel = this.getIncapacitatingConditionLabel(actor);
 
         let log = [...DBManager.getLog(combatant)];
-        const reactionDrainIndex = log.findIndex(e => e.type === 'reaction' && e.category === 'system' && e.label.includes('Reaction Lost'));
-
-        const maxReactions = ActorManager.getSlots(combatant, 'reaction').length;
-        const needsReactionDrain = (isParalyzed || stunnedVal > 0) && maxReactions > 0;
-
         let changed = false;
 
+        // 1. Reaction Drain / Restore
+        const reactionDrainIndex = log.findIndex(e => e.type === 'reaction' && e.category === 'system' && e.label.includes('Reaction Lost'));
+        const maxReactions = ActorManager.getSlots(combatant, 'reaction').length;
+        const needsReactionDrain = (Boolean(incapLabel) || stunnedVal > 0) && maxReactions > 0;
+        const expectedReactionLabel = `${incapLabel ?? 'Stunned'}: Reaction Lost`;
+
         if (needsReactionDrain && reactionDrainIndex === -1) {
-            log.push({
-                id: "System",
-                seq: this.getNextSequence(combatant),
-                actorId: c.actorId ?? c.actor?.id ?? c.id,
-                actorName: c.name ?? c.token?.name ?? c.actor?.name,
-                type: 'reaction',
-                cost: maxReactions,
-                msgId: "System",
-                label: `${isParalyzed ? 'Paralyzed' : 'Stunned'}: Reaction Lost`,
-                isQuickenedEligible: false,
-                category: "system",
-                linkedMessages: []
-            });
+            const remainingReactions = ActorManager.allocateSlots(combatant, log, 'reaction').slots.filter(s => !s.spentBy).length;
+            if (remainingReactions > 0) {
+                log.push({
+                    id: "System",
+                    seq: this.getNextSequence(combatant),
+                    actorId: c.actorId ?? c.actor?.id ?? c.id,
+                    actorName: c.name ?? c.token?.name ?? c.actor?.name,
+                    type: 'reaction',
+                    cost: remainingReactions,
+                    msgId: "System",
+                    label: expectedReactionLabel,
+                    isQuickenedEligible: false,
+                    category: "system",
+                    linkedMessages: []
+                });
+                changed = true;
+            }
+        } else if (needsReactionDrain && reactionDrainIndex !== -1 && log[reactionDrainIndex].label !== expectedReactionLabel) {
+            log[reactionDrainIndex] = { ...log[reactionDrainIndex], label: expectedReactionLabel };
             changed = true;
         } else if (!needsReactionDrain && reactionDrainIndex !== -1) {
             log.splice(reactionDrainIndex, 1);
+            changed = true;
+        }
+
+        // 2. Current Action Drain / Restore (Paralyzed, Unconscious, Petrified)
+        const actionDrainIndex = log.findIndex(e => this.isIncapacitatingDrainEntry(e));
+        if (incapLabel) {
+            if (actionDrainIndex === -1) {
+                const remainingActions = ActorManager.allocateSlots(combatant, log, 'action').slots.filter(s => !s.spentBy).length;
+                if (remainingActions > 0) {
+                    log.push({
+                        id: "System",
+                        seq: this.getNextSequence(combatant),
+                        actorId: c.actorId ?? c.actor?.id ?? c.id,
+                        actorName: c.name ?? c.token?.name ?? c.actor?.name,
+                        type: 'system',
+                        cost: remainingActions,
+                        msgId: "System",
+                        label: incapLabel,
+                        isQuickenedEligible: true,
+                        category: "system",
+                        linkedMessages: []
+                    });
+                    changed = true;
+                }
+            } else if (log[actionDrainIndex].label !== incapLabel) {
+                log[actionDrainIndex] = { ...log[actionDrainIndex], label: incapLabel };
+                changed = true;
+            }
+        } else if (actionDrainIndex !== -1) {
+            log.splice(actionDrainIndex, 1);
             changed = true;
         }
 
