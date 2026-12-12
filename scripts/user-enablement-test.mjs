@@ -19,7 +19,7 @@ globalThis.game = {
     user: usersById.get("player1"),
     users: {
         get: (id) => usersById.get(id),
-        filter: (fn) => Array.from(usersById.values()).filter(fn)
+        filter: (fn) => Array.from(usersById.values()).filter((u) => fn(u))
     },
     settings: {
         get: (scope, key) => mockSettings.get(`${scope}.${key}`),

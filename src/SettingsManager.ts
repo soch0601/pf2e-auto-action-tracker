@@ -334,13 +334,17 @@ export class SettingsManager {
         if (!targetUser) return true;
 
         const rawMinRole = this.get("enabledRoleLevel");
-        const minRole = typeof rawMinRole === "number"
-            ? rawMinRole
-            : (typeof rawMinRole === "string" && rawMinRole.trim() !== "" ? Number(rawMinRole) || 1 : 1);
+        let minRole = 1;
+        if (typeof rawMinRole === "number") {
+            minRole = rawMinRole;
+        } else if (typeof rawMinRole === "string" && rawMinRole.trim() !== "") {
+            minRole = Number(rawMinRole) || 1;
+        }
 
-        const userRole = typeof targetUser.role === "number"
-            ? targetUser.role
-            : (targetUser.isGM ? 4 : 1);
+        let userRole = targetUser.isGM ? 4 : 1;
+        if (typeof targetUser.role === "number") {
+            userRole = targetUser.role;
+        }
 
         return userRole >= minRole;
     }
