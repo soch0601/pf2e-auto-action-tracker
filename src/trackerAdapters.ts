@@ -38,10 +38,9 @@ export function resolveTrackerMount(root: QueryableNode, combatantId: string): T
     if (!row) return null;
 
     const mode: TrackerMountMode = isPf2eHudTracker(root) ? "pf2e-hud" : "core";
-    const targetSelector = mode === "pf2e-hud"
-        ? ".controls"
-        : ".token-name, .name-controls";
-    const target = row.querySelector(targetSelector);
+    const target = mode === "pf2e-hud"
+        ? (row.querySelector(".controls") ?? row.querySelector(".details, .name"))
+        : row.querySelector(".token-name, .name-controls");
 
     if (!target) return null;
 
@@ -59,14 +58,12 @@ export function resolveMapMountTarget(root: QueryableNode, combatantId: string):
 }
 
 export function shouldShowTrackerForMount(
-    mode: TrackerMountMode,
+    _mode: TrackerMountMode,
     isGM: boolean,
     isOwner: boolean,
     isPC: boolean,
 ): boolean {
-    if (isGM) return true;
-    if (mode === "pf2e-hud") return isOwner;
-    return isOwner || isPC;
+    return isGM || isOwner || isPC;
 }
 
 export function canShowManualActionButton(isGM: boolean, isOwner = false): boolean {

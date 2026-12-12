@@ -110,8 +110,10 @@ assert.equal(resolveMapMountTarget(coreRoot, "c2"), null);
 
 assert.equal(shouldShowTrackerForMount("pf2e-hud", true, false, true), true);
 assert.equal(shouldShowTrackerForMount("pf2e-hud", false, true, true), true);
-assert.equal(shouldShowTrackerForMount("pf2e-hud", false, false, true), false);
+assert.equal(shouldShowTrackerForMount("pf2e-hud", false, false, true), true);
+assert.equal(shouldShowTrackerForMount("pf2e-hud", false, false, false), false);
 assert.equal(shouldShowTrackerForMount("core", false, false, true), true);
+assert.equal(shouldShowTrackerForMount("core", false, false, false), false);
 
 assert.equal(canShowManualActionButton(true, false), true);
 assert.equal(canShowManualActionButton(false, true), true);
@@ -511,6 +513,8 @@ assert.doesNotMatch(combatUiSource, /applyPf2eHudRowHeight/);
 assert.doesNotMatch(readFileSync(join(__dirname, "../src/trackerAdapters.ts"), "utf8"), /PF2E_HUD_CENTER/);
 assert.doesNotMatch(readFileSync(join(__dirname, "../src/trackerAdapters.ts"), "utf8"), /translateY/);
 assert.doesNotMatch(combatUiSource, /requestAnimationFrame/);
-assert.match(mainSource, /syncPf2eHudTracker/);
-assert.match(mainSource, /MutationObserver/);
-assert.doesNotMatch(mainSource, /window\.setTimeout\(\(\) => \{\s*if \(!SettingsManager\.get\("showPf2eHudTracker"\)\) return;/);
+const combatTrackerSyncSource = readFileSync(join(__dirname, "../src/ui/CombatTrackerSync.ts"), "utf8");
+assert.match(mainSource, /CombatTrackerSync\.ensurePf2eHudSynced/);
+assert.match(combatTrackerSyncSource, /syncPf2eHudTracker/);
+assert.match(combatTrackerSyncSource, /MutationObserver/);
+assert.doesNotMatch(combatTrackerSyncSource, /window\.setTimeout\(\(\) => \{\s*if \(!SettingsManager\.get\("showPf2eHudTracker"\)\) return;/);

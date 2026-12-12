@@ -14,6 +14,7 @@ import {
 import { getMapDisplayState } from "../mapTracker.ts";
 import { TrackerPipRenderer } from "./TrackerPipRenderer.ts";
 import { ActionTrackerEvents } from "./ActionTrackerEvents.ts";
+import { SettingsManager } from "../SettingsManager.ts";
 import { SummonManager, isTokenCurrentlyMount, type VirtualMinionCombatant } from "../summons/index.ts";
 
 function canReuseTrackerRender(
@@ -33,6 +34,7 @@ export class CombatUIManager {
      */
     static injectIcons(html: HTMLElement, combatant: CombatantPF2e) {
         if (!html || typeof html.querySelector !== 'function') return;
+        if (!SettingsManager.isTrackerEnabledForUser()) return;
 
         const c = combatant as any;
         const actor: ActorPF2e = c.actor;
@@ -561,6 +563,15 @@ export class CombatUIManager {
         }
 
         return nameHeader;
+    }
+
+    /**
+     * Remove all injected Action Tracker DOM nodes (pips, MAP badge, and minion rows) from a tracker root.
+     */
+    static clearTrackerDom(root: ParentNode | null | undefined): void {
+        root?.querySelectorAll(
+            ".pf2e-auto-action-tracker-container, .pf2e-auto-action-tracker-map-container, .pf2e-action-tracker-minion-row"
+        ).forEach(el => el.remove());
     }
 
     /**

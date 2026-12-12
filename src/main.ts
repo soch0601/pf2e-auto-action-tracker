@@ -1,6 +1,6 @@
 import { ActionManager } from "./ActionManager";
 import { SettingsManager } from "./SettingsManager";
-import { ActionHistoryApp, CombatUIManager, TokenHudManager } from "./ui";
+import { ActionHistoryApp, CombatTrackerSync, CombatUIManager, TokenHudManager } from "./ui";
 import { ItemManager } from "./items/ItemManager";
 import { ChatManager } from "./chat/ChatManager";
 import { ActorManager } from "./ActorManager";
@@ -13,7 +13,6 @@ import { ChatMessagePF2e, CombatantPF2e, EncounterPF2e } from "module-helpers"
 import { logInfo } from "./logger";
 import { SCOPE, recentIntent } from "./globals";
 import { runAllConflictChecks } from "./otherModConflicts";
-import { findPf2eHudTracker } from "./trackerAdapters";
 import { findCombatantByMessage, findCombatantByTokenOrActor, findCombatantById, getCombatants, isCurrentUserActiveGM } from "./foundryCompat";
 import { enqueueAction } from "./actionQueue";
 import {
@@ -24,44 +23,16 @@ import {
     diffRideableRidersUpdate
 } from "./summons";
 
-let pf2eHudObserver: MutationObserver | undefined;
-let pf2eHudObservedCombatId: string | undefined;
 let isReady = false;
-
-function syncPf2eHudTracker(combat: any): boolean {
-    if (!SettingsManager.get("showPf2eHudTracker")) return true;
-
-    const hudTracker = findPf2eHudTracker(document);
-    if (!hudTracker) return false;
-
-    getCombatants(combat).forEach((c: any) => {
-        CombatUIManager.injectIcons(hudTracker, c);
-    });
-    CombatUIManager.activateListeners(hudTracker);
-    return true;
-}
-
-function observePf2eHudTracker(combat: any): boolean {
-    const hudTracker = findPf2eHudTracker(document);
-    if (!hudTracker) return false;
-
-    if (pf2eHudObserver) pf2eHudObserver.disconnect();
-    pf2eHudObserver = new MutationObserver(() => {
-        if (game.combat === combat || game.combat?.id === combat.id) {
-            syncPf2eHudTracker(combat);
-        }
-    });
-    pf2eHudObserver.observe(hudTracker, { childList: true, subtree: true });
-    pf2eHudObservedCombatId = combat.id;
-    return true;
-}
 
 // ============================================================================
 // Lifecycle Hooks (Hooks.once)
 // ============================================================================
 
 Hooks.once("init", () => {
-    SettingsManager.registerSettings();
+    SettingsManager.registerSettings((key) => {
+        if (isReady) CombatTrackerSync.handleSettingChange(key);
+    });
     ChatCardRenderer.registerOverrideListeners();
 });
 
@@ -171,11 +142,7 @@ Hooks.on("deleteCombat", async (combat: EncounterPF2e) => {
     // closure reference to the ended combat and would otherwise keep observing the HUD tracker
     // DOM until the next renderCombatTracker fires. Match the observed combat id so we don't
     // tear down a newer observer that has already moved on.
-    if (pf2eHudObserver && pf2eHudObservedCombatId === combat.id) {
-        pf2eHudObserver.disconnect();
-        pf2eHudObserver = undefined;
-        pf2eHudObservedCombatId = undefined;
-    }
+    CombatTrackerSync.disconnectPf2eHudObserver(combat.id);
 
     void ActionHistoryApp.closeAll();
 
@@ -238,6 +205,7 @@ Hooks.on("renderChatMessageHTML", (message: ChatMessagePF2e, html: HTMLElement) 
 
 Hooks.on("renderCombatTracker", (app: any, html: any, data: any) => {
     if (!isReady) return;
+    if (!SettingsManager.isTrackerEnabledForUser()) return;
     const htmlElement = html instanceof HTMLElement ? html : html[0] || (html.element instanceof HTMLElement ? html.element : null);
     if (!htmlElement || !data.combat) return;
 
@@ -248,13 +216,7 @@ Hooks.on("renderCombatTracker", (app: any, html: any, data: any) => {
         CombatUIManager.activateListeners(htmlElement);
     }
 
-    if (!syncPf2eHudTracker(data.combat)) {
-        window.setTimeout(() => {
-            if (syncPf2eHudTracker(data.combat)) observePf2eHudTracker(data.combat);
-        }, 0);
-    } else {
-        observePf2eHudTracker(data.combat);
-    }
+    CombatTrackerSync.ensurePf2eHudSynced(data.combat);
 });
 
 Hooks.on("renderDamageModifierDialog", async (app: any, html: JQuery) => {
@@ -280,6 +242,7 @@ Hooks.on("renderSettingsConfig", (app: any, html: any) => {
 // Add Exclude from / Include in Action Tracker button on Token HUD
 Hooks.on("renderTokenHUD", (hud: any, html: any) => {
     if (!isReady) return;
+    if (!SettingsManager.isTrackerEnabledForUser()) return;
     TokenHudManager.handleRenderTokenHUD(hud, html);
 });
 

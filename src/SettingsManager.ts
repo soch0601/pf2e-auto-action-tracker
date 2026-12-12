@@ -3,7 +3,7 @@ import { SCOPE } from "./globals.ts";
 export class SettingsManager {
 
     // Register our module settings
-    static registerSettings() {
+    static registerSettings(onDisplaySettingChange?: (key: string) => void) {
         const settings = (game as any).settings;
         const isGM = (game as any).user?.isGM ?? true; // Safety check
 
@@ -19,6 +19,40 @@ export class SettingsManager {
             config: false,
             type: Number,
             default: 0
+        });
+
+        settings.register(SCOPE, "headerGeneral", {
+            name: "PF2E_ACTION_TRACKER.Settings.Header.General",
+            scope: "client",
+            config: true,
+            type: Boolean, // Dummy type
+            default: false
+        });
+
+        settings.register(SCOPE, "enabledRoleLevel", {
+            name: "PF2E_ACTION_TRACKER.Settings.EnabledRoleLevel.Name",
+            hint: "PF2E_ACTION_TRACKER.Settings.EnabledRoleLevel.Hint",
+            scope: "world",
+            config: true,
+            type: String,
+            choices: {
+                "1": "PF2E_ACTION_TRACKER.Settings.EnabledRoleLevel.Choices.Player",
+                "2": "PF2E_ACTION_TRACKER.Settings.EnabledRoleLevel.Choices.Trusted",
+                "3": "PF2E_ACTION_TRACKER.Settings.EnabledRoleLevel.Choices.Assistant",
+                "4": "PF2E_ACTION_TRACKER.Settings.EnabledRoleLevel.Choices.GM"
+            },
+            default: "1",
+            onChange: () => onDisplaySettingChange?.("enabledRoleLevel")
+        });
+
+        settings.register(SCOPE, "enableForClient", {
+            name: "PF2E_ACTION_TRACKER.Settings.EnableForClient.Name",
+            hint: "PF2E_ACTION_TRACKER.Settings.EnableForClient.Hint",
+            scope: "client",
+            config: true,
+            type: Boolean,
+            default: true,
+            onChange: () => onDisplaySettingChange?.("enableForClient")
         });
 
         settings.register(SCOPE, "headerAlerts", {
@@ -106,7 +140,8 @@ export class SettingsManager {
             scope: "client",
             config: true,
             type: Boolean,
-            default: true
+            default: true,
+            onChange: () => onDisplaySettingChange?.("showCoreTracker")
         });
 
         settings.register(SCOPE, "showPf2eHudTracker", {
@@ -115,7 +150,8 @@ export class SettingsManager {
             scope: "client",
             config: true,
             type: Boolean,
-            default: true
+            default: true,
+            onChange: () => onDisplaySettingChange?.("showPf2eHudTracker")
         });
 
         settings.register(SCOPE, "headerSummons", {
@@ -291,6 +327,57 @@ export class SettingsManager {
     }
 
     /**
+     * Checks whether a user's Foundry role meets the GM-configured minimum role level.
+     */
+    static isUserRoleEligible(user?: any): boolean {
+        const targetUser = user ?? (game as any)?.user;
+        if (!targetUser) return true;
+
+        const rawMinRole = this.get("enabledRoleLevel");
+        const minRole = typeof rawMinRole === "number"
+            ? rawMinRole
+            : (typeof rawMinRole === "string" && rawMinRole.trim() !== "" ? Number(rawMinRole) || 1 : 1);
+
+        const userRole = typeof targetUser.role === "number"
+            ? targetUser.role
+            : (targetUser.isGM ? 4 : 1);
+
+        return userRole >= minRole;
+    }
+
+    /**
+     * Checks whether the Action Tracker UI and whispers are enabled for the given user
+     * (defaults to the current client user). For non-current users, only role eligibility
+     * can be evaluated because `enableForClient` is client-scoped.
+     */
+    static isTrackerEnabledForUser(user?: any): boolean {
+        if (!this.isUserRoleEligible(user)) return false;
+
+        const currentUser = (game as any)?.user;
+        if (user && currentUser && user !== currentUser && user.id !== currentUser.id) {
+            return true;
+        }
+
+        const clientEnabled = this.get("enableForClient");
+        return clientEnabled !== false;
+    }
+
+    /**
+     * Filters a list of user IDs to only those eligible to receive Action Tracker whispers/cards.
+     */
+    static filterEligibleWhisperUserIds(userIds: string[]): string[] {
+        const users = (game as any)?.users;
+        const currentUserId = (game as any)?.user?.id;
+        return userIds.filter(id => {
+            const user = users?.get?.(id);
+            if (!user) return true;
+            if (!this.isUserRoleEligible(user)) return false;
+            if (id === currentUserId && !this.isTrackerEnabledForUser()) return false;
+            return true;
+        });
+    }
+
+    /**
      * Handles migration of settings between versions
      */
     static async migrateSettings() {
@@ -321,7 +408,7 @@ export class SettingsManager {
         if (!moduleTab.length) return;
 
         // Find our header settings and style them
-        const headers = ["headerAlerts", "headerInterface", "headerSummons", "headerAdvanced"];
+        const headers = ["headerGeneral", "headerAlerts", "headerInterface", "headerSummons", "headerAdvanced"];
 
         headers.forEach(headerKey => {
             const input = moduleTab.find(`input[name="${SCOPE}.${headerKey}"]`);
@@ -334,7 +421,7 @@ export class SettingsManager {
 
         // Make the whole row clickable to toggle checkboxes
         moduleTab.find(".form-group:not(.action-tracker-setting-header)").on("click", (event) => {
-            if ($(event.target).is("input, label, a, button")) return;
+            if ($(event.target).is("input, label, a, button, select, option")) return;
             const checkbox = $(event.currentTarget).find('input[type="checkbox"]');
             if (checkbox.length && !checkbox.prop("disabled")) {
                 checkbox.prop("checked", !checkbox.prop("checked")).trigger("change");
@@ -347,24 +434,8 @@ export class SettingsManager {
 
         if (enhancedUndoInput.length && whisperUndoCleanupInput.length) {
             const updateUndoCleanupState = () => {
-                const isEnhancedEnabled = enhancedUndoInput.prop("checked");
-                const cleanupRow = whisperUndoCleanupInput.closest(".form-group");
-
-                if (isEnhancedEnabled) {
-                    whisperUndoCleanupInput.prop("disabled", true);
-                    cleanupRow.addClass("action-tracker-disabled-row");
-                    cleanupRow.css({
-                        "opacity": "0.5",
-                        "pointer-events": "none"
-                    });
-                } else {
-                    whisperUndoCleanupInput.prop("disabled", false);
-                    cleanupRow.removeClass("action-tracker-disabled-row");
-                    cleanupRow.css({
-                        "opacity": "1",
-                        "pointer-events": "auto"
-                    });
-                }
+                const isEnhancedEnabled = Boolean(enhancedUndoInput.prop("checked"));
+                this.setRowDisabled(whisperUndoCleanupInput.closest(".form-group"), whisperUndoCleanupInput, isEnhancedEnabled);
             };
 
             enhancedUndoInput.on("change", updateUndoCleanupState);
@@ -395,6 +466,43 @@ export class SettingsManager {
             }
         });
 
+        // Disable client-scoped settings when tracker is disabled by GM role level or client opt-out;
+        // world-scoped settings (Summons & Companions, Advanced, whisperUndoCleanup) remain enabled for the GM.
+        const clientFeatureSettings = [
+            "whisperOverspend",
+            "whisperReactionOverspend",
+            "whisperUnderspend",
+            "whisperSustain",
+            "whisperComplexAction",
+            "undoAlert",
+            "showCoreTracker",
+            "showPf2eHudTracker"
+        ];
+        const isRoleEligible = this.isUserRoleEligible();
+        const enableForClientInput = moduleTab.find(`input[name="${SCOPE}.enableForClient"]`);
+
+        const updateClientSettingsState = () => {
+            const isClientEnabled = isRoleEligible && (enableForClientInput.length ? Boolean(enableForClientInput.prop("checked")) : true);
+            for (const key of clientFeatureSettings) {
+                const input = moduleTab.find(`input[name="${SCOPE}.${key}"]`);
+                if (input.length) {
+                    this.setRowDisabled(input.closest(".form-group"), input, !isClientEnabled);
+                }
+            }
+        };
+
+        if (!isRoleEligible && enableForClientInput.length) {
+            this.applyDependentModuleRowState(
+                moduleTab,
+                "enableForClient",
+                false,
+                "PF2E_ACTION_TRACKER.Settings.EnableForClient.DisabledHint"
+            );
+        } else if (enableForClientInput.length) {
+            enableForClientInput.on("change", updateClientSettingsState);
+        }
+        updateClientSettingsState();
+
         this.applyDependentModuleRowState(
             moduleTab,
             "enableSummonsTracking",
@@ -421,6 +529,23 @@ export class SettingsManager {
         );
     }
 
+    private static setRowDisabled(row: any, input: any, disabled: boolean): void {
+        input.prop("disabled", disabled);
+        if (disabled) {
+            row.addClass("action-tracker-disabled-row");
+            row.css({
+                "opacity": "0.5",
+                "pointer-events": "none"
+            });
+        } else {
+            row.removeClass("action-tracker-disabled-row");
+            row.css({
+                "opacity": "1",
+                "pointer-events": "auto"
+            });
+        }
+    }
+
     private static applyDependentModuleRowState(
         moduleTab: any,
         settingKey: string,
@@ -432,12 +557,7 @@ export class SettingsManager {
 
         const row = input.closest(".form-group");
         input.prop("checked", false);
-        input.prop("disabled", true);
-        row.addClass("action-tracker-disabled-row");
-        row.css({
-            "opacity": "0.5",
-            "pointer-events": "none"
-        });
+        this.setRowDisabled(row, input, true);
         const $notes = row.find(".notes, .hint");
         if ($notes.length && (game as any).i18n?.has?.(disabledKey)) {
             $notes.text((game as any).i18n.localize(disabledKey));
