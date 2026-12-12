@@ -770,23 +770,27 @@ export class ActionManager {
                     }
 
                     if (cleanups.length > 0 && SettingsManager.get("whisperUndoCleanup")) {
-                        const cleanupList = cleanups.map(c => `<li>${c}</li>`).join("");
-                        const whisperContent = `
+                        const gmUserIds = SettingsManager.filterEligibleWhisperUserIds(
+                            game.users.filter((u: any) => u.isGM).map((u: any) => u.id)
+                        );
+                        if (gmUserIds.length > 0) {
+                            const cleanupList = cleanups.map(c => `<li>${c}</li>`).join("");
+                            const whisperContent = `
                             <div class="pf2e-auto-action-tracker-alert">
                                 <strong>Manual Reversion Suggested:</strong>
                                 <p>Action <strong>${entry.label}</strong> was removed on the tracker. Since Enhanced Undo is disabled, you should consider manually reverting or cleaning up:</p>
                                 <ul>${cleanupList}</ul>
                             </div>
                         `;
-                        const gmUserIds = game.users.filter((u: any) => u.isGM).map((u: any) => u.id);
-                        await ChatMessage.create({
-                            content: whisperContent,
-                            whisper: gmUserIds,
-                            speaker: { alias: "PF2E Action Tracker" },
-                            flags: {
-                                [SCOPE]: { isAutoAlert: true }
-                            } as any
-                        });
+                            await ChatMessage.create({
+                                content: whisperContent,
+                                whisper: gmUserIds,
+                                speaker: { alias: "PF2E Action Tracker" },
+                                flags: {
+                                    [SCOPE]: { isAutoAlert: true }
+                                } as any
+                            });
+                        }
                     }
                 }
             }

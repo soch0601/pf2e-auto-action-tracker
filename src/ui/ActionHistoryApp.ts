@@ -9,6 +9,7 @@ import {
 import { findCombatantById } from "../foundryCompat.ts";
 import { ChatMessageService } from "../chat/ChatMessageService.ts";
 import { SummonManager } from "../summons/index.ts";
+import { SettingsManager } from "../SettingsManager.ts";
 
 class FallbackApplicationV2 {
     render(_options?: any): any { return this; }
@@ -100,6 +101,7 @@ export class ActionHistoryApp extends ApplicationV2Base {
     }
 
     static async openForCombatant(combatant: any): Promise<ActionHistoryApp | null> {
+        if (!SettingsManager.isTrackerEnabledForUser()) return null;
         if (!combatant?.id) return null;
 
         const isSubordinate = Boolean(combatant.isVirtualMinion || SummonManager.isMinion(combatant));
@@ -122,6 +124,10 @@ export class ActionHistoryApp extends ApplicationV2Base {
     }
 
     static refreshForCombatant(combatantId?: string): void {
+        if (!SettingsManager.isTrackerEnabledForUser()) {
+            void this.closeAll();
+            return;
+        }
         if (!combatantId) return;
         const instance = this.instances.get(combatantId);
         if (instance) {
@@ -130,6 +136,10 @@ export class ActionHistoryApp extends ApplicationV2Base {
     }
 
     static refreshAll(): void {
+        if (!SettingsManager.isTrackerEnabledForUser()) {
+            void this.closeAll();
+            return;
+        }
         for (const instance of this.instances.values()) {
             instance.render({ force: true });
         }

@@ -366,6 +366,16 @@
   align-items: center;
 }
 
+[data-tab="pf2e-auto-action-tracker"] .form-fields:has(select) {
+  flex: 0 0 auto !important;
+  min-width: 180px;
+}
+
+[data-tab="pf2e-auto-action-tracker"] .form-fields select {
+  width: auto;
+  min-width: 180px;
+}
+
 [data-tab="pf2e-auto-action-tracker"] .notes {
   color: #bbbbbb !important;
   font-size: 0.9em !important;

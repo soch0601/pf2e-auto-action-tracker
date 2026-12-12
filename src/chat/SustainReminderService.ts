@@ -27,6 +27,7 @@ export class SustainReminderService {
             ? SummonManager.getSummonedMinionsForCombatant(combatant)
             : [];
         const whisperUserIds = this.getWhisperUserIds(actor);
+        if (whisperUserIds.length === 0) return;
         const emittedMinionTokenIds = new Set<string>();
 
         for (const [itemId, itemName] of sustainEntries) {
@@ -49,7 +50,9 @@ export class SustainReminderService {
         const ownerUserIds = Object.entries(actor.ownership || {})
             .filter(([id, level]) => level === 3 && id !== "default")
             .map(([id]) => id);
-        return Array.from(new Set([...gmUserIds, ...ownerUserIds]));
+        return SettingsManager.filterEligibleWhisperUserIds(
+            Array.from(new Set([...gmUserIds, ...ownerUserIds]))
+        );
     }
 
     private static isExplicitSpellMatch(minion: any, itemId: string, lowerItemName: string): boolean {

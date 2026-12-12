@@ -4,6 +4,7 @@ import { ChatPendingState } from "./ChatPendingState.ts";
 import { ActionManager } from "../ActionManager.ts";
 import { DamageCombinator } from "../damageCombinator.ts";
 import { SocketSender } from "../sockets/SocketSender.ts";
+import { SettingsManager } from "../SettingsManager.ts";
 
 export class ChatCardRenderer {
     public static lastClickedMessageId: string | null = null;
@@ -176,6 +177,20 @@ export class ChatCardRenderer {
     }
 
     public static onRenderChatMessage(message: any, html: HTMLElement) {
+        if (!SettingsManager.isTrackerEnabledForUser()) {
+            const isTrackerCard = Boolean(
+                html.querySelector?.(".pf2e-auto-action-tracker-sustain-card") ||
+                html.querySelector?.(".pf2e-auto-action-tracker-sustain-card-container") ||
+                html.querySelector?.(".pf2e-auto-action-tracker-alert") ||
+                message?.getFlag?.(SCOPE, "isAutoAlert") ||
+                message?.getFlag?.(SCOPE, "isSustainAutomation")
+            );
+            if (isTrackerCard) {
+                html.style.display = "none";
+            }
+            return;
+        }
+
         const sustainButtons = html.querySelectorAll<HTMLButtonElement>("button[data-action^='sustain-']");
         if (sustainButtons.length === 0) return;
 
@@ -284,7 +299,7 @@ export class ChatCardRenderer {
         });
     }
 
-    public static async processSustainYes(actor: any, itemId: string, itemName: string, combatantId?: string, reminderMessageId?: string, minionTokenId?: string) {
+    public static async processSustainYes(actor: any, itemId: string, itemName: string, combatantId?: string, reminderMessageId?: string, minionTokenId?: string, includeOwners: boolean = false) {
         const item = actor.items.get(itemId);
         const displayName = itemName || item?.name || "Action";
         const combatant = findCombatantById(game.combat, combatantId);
@@ -293,10 +308,17 @@ export class ChatCardRenderer {
         const spellContent = item ? await this.getSustainSpellCardContent(item) : "";
 
         const gmUserIds = game.users.filter((u: any) => u.isGM).map((u: any) => u.id);
-        const ownerUserIds = Object.entries(actor.ownership || {})
-            .filter(([id, level]) => level === 3 && id !== "default")
-            .map(([id]) => id);
-        const whisperUserIds = Array.from(new Set([...gmUserIds, ...ownerUserIds]));
+        const ownerUserIds = includeOwners
+            ? Object.entries(actor.ownership || {})
+                .filter(([id, level]) => level === 3 && id !== "default")
+                .map(([id]) => id)
+            : [];
+        const filteredWhisperUserIds = SettingsManager.filterEligibleWhisperUserIds(
+            Array.from(new Set([...gmUserIds, ...ownerUserIds]))
+        );
+        // Never pass `whisper: []` to ChatMessage.create (Foundry treats an empty array as public).
+        const whisperUserIds = filteredWhisperUserIds.length > 0 ? filteredWhisperUserIds : gmUserIds;
+        if (whisperUserIds.length === 0) return;
 
         await ChatMessage.create({
             speaker: {

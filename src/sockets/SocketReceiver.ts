@@ -52,7 +52,7 @@ export class SocketReceiver {
         const actor = (game.actors as any).get(data.actorId);
         if (actor) {
             if (data.choice === "yes") {
-                await ChatCardRenderer.processSustainYes(actor, data.itemId, data.itemName, data.combatantId, data.messageId, data.minionTokenId);
+                await ChatCardRenderer.processSustainYes(actor, data.itemId, data.itemName, data.combatantId, data.messageId, data.minionTokenId, true);
             } else {
                 const combatant = findCombatantById(game.combat, data.combatantId);
                 await ChatCardRenderer.processSustainNo(actor, data.itemId, combatant, data.minionTokenId);
@@ -143,6 +143,7 @@ export class SocketReceiver {
     }
 
     static async handleSocketWhisper(data: { targetPlayerIds: string[], header: string, message: string, setting: string }) {
+        if (!SettingsManager.isTrackerEnabledForUser()) return;
         const { targetPlayerIds, header, message, setting } = data;
         const user = (game as any).user;
 
