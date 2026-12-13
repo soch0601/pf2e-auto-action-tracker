@@ -31,6 +31,7 @@ the fun parts of combat - **destroying your enemies!**
     * **Interrupted Movement:** Supports advanced feats like Dual-Weapon Blitz. You can pause your Stride, resolve Strikes, and resume moving; the module tracks your total coordinate history against the system ruler to ensure you stay within your movement budget.
     * **Graceful Degradation:** If an activity is "broken" (e.g., moving too far during a complex action), the tracker automatically converts the movement to a standard action and notifies the user and GM via whisper (if set to receive these types of whispers).
     * **Predictive & Nested Hover:** Hover over complex action pips to see what step is expected next and view nested child actions.
+    * **Homebrew & Custom Activities:** Add or override complex activities via the GM JSON configuration dialog, public module API/hook, or item-level flags (`extraReactions`, `quickenedSlugs`). See [HOMEBREW.md](HOMEBREW.md) for schemas and examples.
 * **Smart Detection**: Distinguishes between a player simply linking a spell or item in chat versus actually clicking Cast/Use.
 * **Undo & Reroll Protection**: Automatically refunds actions if a chat message is deleted or a movement is undone (Ctrl+Z). Corrects the log when system rerolls are used.
 * **Enhanced Undo:** When an action is removed or undone in the tracker, it attempts to roll back changes made:
@@ -76,4 +77,5 @@ Optional / Recommended modules for companion features:
 * **Advanced Features:**
     * **Enhanced Undo:** Automatically revert system resource mutations (HP, Spell Slots, Focus Points, Consumables, and Hero Points) when an action is undone.
     * **Alert on Manual Undo Cleanup:** When Enhanced Undo is disabled, whispers a helpful checklist of resources to manually check/revert to the GM rather than deleting rolls and chat cards.
+    * **Homebrew Complex Activities (GM Only):** Paste or upload a JSON array of custom `SpecialActivity` definitions to add new activities or override built-in ones. See [HOMEBREW.md](HOMEBREW.md).
     * **Debug Mode:** Verbose logging in the browser console (`F12`) for troubleshooting action detection, movement, and companion tracking.
