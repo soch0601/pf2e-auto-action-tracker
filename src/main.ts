@@ -40,12 +40,17 @@ Hooks.once("init", () => {
 
     const mod = (game as any).modules?.get?.(SCOPE);
     if (mod) {
-        mod.api = {
+        const v1Api = {
             registerActivities: (activities: SpecialActivity | SpecialActivity[]) =>
                 ComplexActionRegistry.registerActivities(activities, { source: "api" }),
             getActivity: (slug: string) => ComplexActionRegistry.get(slug),
             getAllActivities: () => ComplexActionRegistry.getAll(),
             validateSpecialActivity
+        };
+        mod.api = {
+            apiVersion: 1,
+            v1: v1Api,
+            ...v1Api
         };
     }
 });

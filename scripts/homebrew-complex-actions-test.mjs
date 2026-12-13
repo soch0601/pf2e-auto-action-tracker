@@ -21,6 +21,8 @@ const validFlat = {
     ]
 };
 assert.equal(validateSpecialActivity(validFlat).valid, true);
+assert.equal(validateSpecialActivity({ ...validFlat, schemaVersion: 1 }).valid, true);
+assert.equal(validateSpecialActivity({ ...validFlat, schemaVersion: 2 }).valid, false);
 
 const validNestedGroups = {
     name: "Tactical Rush",

@@ -195,6 +195,10 @@ export function validateSpecialActivity(entry: unknown): ValidationResult {
         };
     }
 
+    if (entry.schemaVersion !== undefined && entry.schemaVersion !== 1) {
+        errors.push(`Unsupported schemaVersion "${String(entry.schemaVersion)}". Expected 1.`);
+    }
+
     if (typeof entry.name !== "string" || entry.name.trim().length === 0) {
         errors.push("name must be a non-empty string.");
     }

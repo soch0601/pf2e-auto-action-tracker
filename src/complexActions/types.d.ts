@@ -39,6 +39,7 @@ export interface GroupNode {
 }
 
 export interface SpecialActivity {
+    schemaVersion?: 1;
     name: string;
     slug: string;
     childActions: (ActionNode | OperatorNode | GroupNode)[];
