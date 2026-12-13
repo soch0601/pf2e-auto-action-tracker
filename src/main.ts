@@ -22,6 +22,9 @@ import {
     capturePrevRideableRiders,
     diffRideableRidersUpdate
 } from "./summons";
+import { ComplexActionRegistry } from "./complexActions/ComplexActionRegistry";
+import { validateSpecialActivity } from "./complexActions/ComplexActionValidator";
+import type { SpecialActivity } from "./complexActions/types.d.ts";
 
 let isReady = false;
 
@@ -34,6 +37,17 @@ Hooks.once("init", () => {
         if (isReady) CombatTrackerSync.handleSettingChange(key);
     });
     ChatCardRenderer.registerOverrideListeners();
+
+    const mod = (game as any).modules?.get?.(SCOPE);
+    if (mod) {
+        mod.api = {
+            registerActivities: (activities: SpecialActivity | SpecialActivity[]) =>
+                ComplexActionRegistry.registerActivities(activities, { source: "api" }),
+            getActivity: (slug: string) => ComplexActionRegistry.get(slug),
+            getAllActivities: () => ComplexActionRegistry.getAll(),
+            validateSpecialActivity
+        };
+    }
 });
 
 Hooks.once("socketlib.ready", () => {
@@ -43,6 +57,8 @@ Hooks.once("socketlib.ready", () => {
 Hooks.once("ready", () => {
     isReady = true;
     SettingsManager.migrateSettings();
+    ComplexActionRegistry.reloadFromSettings();
+    Hooks.callAll(`${SCOPE}.registerActivities`, ComplexActionRegistry);
     runAllConflictChecks();
     WrapperManager.wrapFunctions();
 });

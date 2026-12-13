@@ -1,4 +1,6 @@
 import { SCOPE } from "./globals.ts";
+import { ComplexActionRegistry } from "./complexActions/ComplexActionRegistry.ts";
+import { HomebrewActivitiesDialog } from "./ui/HomebrewActivitiesDialog.ts";
 
 export class SettingsManager {
 
@@ -231,6 +233,25 @@ export class SettingsManager {
             config: true,
             type: Boolean,
             default: false
+        });
+
+        settings.register(SCOPE, "homebrewComplexActions", {
+            scope: "world",
+            config: false,
+            type: String,
+            default: "[]",
+            onChange: () => {
+                ComplexActionRegistry.reloadFromSettings();
+            }
+        });
+
+        settings.registerMenu?.(SCOPE, "homebrewComplexActionsMenu", {
+            name: "PF2E_ACTION_TRACKER.Settings.HomebrewComplexActions.Name",
+            label: "PF2E_ACTION_TRACKER.Settings.HomebrewComplexActions.Label",
+            hint: "PF2E_ACTION_TRACKER.Settings.HomebrewComplexActions.Hint",
+            icon: "fas fa-code",
+            type: HomebrewActivitiesDialog,
+            restricted: true
         });
     }
 

@@ -1,4 +1,4 @@
-import { SPECIAL_ACTIVITIES } from "./library.ts";
+import { ComplexActionRegistry } from "./ComplexActionRegistry.ts";
 import type { ActiveActivityState, LeafState, OperatorNode, ActionNode, GroupNode } from "./types.d.ts";
 import { type ActionLogEntry, getEntryCost } from "../ActionLogTypes.ts";
 import { MovementHistoryService } from "../MovementHistoryService.ts";
@@ -20,7 +20,7 @@ export class ComplexActionEngine {
     }
 
     static maybeStart(slug: string, parentMessageId: string, tokenDoc: any): ActiveActivityState | null {
-        const definition = SPECIAL_ACTIVITIES.find(a => a.slug === slug);
+        const definition = ComplexActionRegistry.get(slug);
         if (!definition) return null;
 
         const leaves: Record<string, LeafState> = {};
@@ -68,7 +68,7 @@ export class ComplexActionEngine {
         incoming: { type: string, cost?: number | ((entry: ActionLogEntry) => number), action: ActionLogEntry, slug: string },
         combatant: CombatantPF2e
     ) {
-        const definition = SPECIAL_ACTIVITIES.find(a => a.slug === state.activitySlug);
+        const definition = ComplexActionRegistry.get(state.activitySlug);
         if (!definition) return { newState: state, claimed: false };
 
         // Work on a copy to maintain immutability until we confirm a claim
@@ -123,7 +123,7 @@ export class ComplexActionEngine {
 
                 // Re-evaluate parent completion
                 this._recomputeClosure(newState);
-                const definition = SPECIAL_ACTIVITIES.find(a => a.slug === newState.activitySlug);
+                const definition = ComplexActionRegistry.get(newState.activitySlug);
                 if (definition) {
                     if (this._isRangeSatisfied(definition.childActions, newState) && this._isRangeClosed(definition.childActions, newState)) {
                         newState.completedBy = newState.orderedActivityChildActions[newState.orderedActivityChildActions.length - 1]?.msgId || msgId;
@@ -196,7 +196,7 @@ export class ComplexActionEngine {
 
                 // Re-evaluate parent completion
                 this._recomputeClosure(newState);
-                const definition = SPECIAL_ACTIVITIES.find(a => a.slug === newState.activitySlug);
+                const definition = ComplexActionRegistry.get(newState.activitySlug);
                 if (definition) {
                     if (this._isRangeSatisfied(definition.childActions, newState) && this._isRangeClosed(definition.childActions, newState)) {
                         newState.completedBy = newState.orderedActivityChildActions[newState.orderedActivityChildActions.length - 1]?.msgId || msgId;
@@ -290,7 +290,7 @@ export class ComplexActionEngine {
 
     static canComplete(state: ActiveActivityState | undefined): boolean {
         if (!state) return false;
-        const definition = SPECIAL_ACTIVITIES.find(a => a.slug === state.activitySlug);
+        const definition = ComplexActionRegistry.get(state.activitySlug);
         if (!definition) return false;
 
         // _isRangeSatisfied already performs a deep, recursive evaluation 
@@ -322,7 +322,7 @@ export class ComplexActionEngine {
     }
 
     static getName(state: ActiveActivityState): string {
-        const definition = SPECIAL_ACTIVITIES.find(a => a.slug === state.activitySlug);
+        const definition = ComplexActionRegistry.get(state.activitySlug);
         if (!definition) return "Unknown Activity";
         else return definition.name;
     }
@@ -341,7 +341,7 @@ export class ComplexActionEngine {
                 leaf.isClosed = false;
             }
 
-            const definition = SPECIAL_ACTIVITIES.find(a => a.slug === newState.activitySlug);
+            const definition = ComplexActionRegistry.get(newState.activitySlug);
             if (definition) {
                 if (this._isRangeSatisfied(definition.childActions, newState) && this._isRangeClosed(definition.childActions, newState)) {
                     newState.completedBy = newState.orderedActivityChildActions[newState.orderedActivityChildActions.length - 1]?.msgId;
@@ -750,7 +750,7 @@ export class ComplexActionEngine {
     }
 
     private static _recomputeClosure(state: ActiveActivityState) {
-        const definition = SPECIAL_ACTIVITIES.find(a => a.slug === state.activitySlug);
+        const definition = ComplexActionRegistry.get(state.activitySlug);
         if (!definition) return;
 
         // Reset closures
