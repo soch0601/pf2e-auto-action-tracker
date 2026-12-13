@@ -96,5 +96,13 @@
   "PF2E_ACTION_TRACKER.History.TabCombined": "Combined",
   "PF2E_ACTION_TRACKER.History.ReactionContextTurnRound": "Used during {actor}'s turn in Round {round}",
   "PF2E_ACTION_TRACKER.History.ReactionContextRoundOnly": "Used in Round {round}",
-  "PF2E_ACTION_TRACKER.History.ReactionContextTurnOnly": "Used during {actor}'s turn"
+  "PF2E_ACTION_TRACKER.History.ReactionContextTurnOnly": "Used during {actor}'s turn",
+  "PF2E_ACTION_TRACKER.Settings.HomebrewComplexActions.Name": "Homebrew Complex Activities",
+  "PF2E_ACTION_TRACKER.Settings.HomebrewComplexActions.Label": "Configure Homebrew JSON",
+  "PF2E_ACTION_TRACKER.Settings.HomebrewComplexActions.Hint": "Paste or upload a JSON array of custom SpecialActivity definitions to add or override complex actions.",
+  "PF2E_ACTION_TRACKER.Settings.HomebrewComplexActions.DialogTitle": "Homebrew Complex Activities (JSON)",
+  "PF2E_ACTION_TRACKER.Settings.HomebrewComplexActions.DialogHint": "Paste a JSON array of SpecialActivity definitions or upload a .json file. Invalid entries will be skipped with a warning.",
+  "PF2E_ACTION_TRACKER.Settings.HomebrewComplexActions.UploadLabel": "Upload JSON File",
+  "PF2E_ACTION_TRACKER.Settings.HomebrewComplexActions.SaveLabel": "Save Activities",
+  "PF2E_ACTION_TRACKER.Settings.HomebrewComplexActions.ClearLabel": "Reset to Empty"
 }

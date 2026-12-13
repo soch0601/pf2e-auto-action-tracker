@@ -1,11 +1,11 @@
-import { SPECIAL_ACTIVITIES } from "./library.ts";
+import { ComplexActionRegistry } from "./ComplexActionRegistry.ts";
 import type { ActiveActivityState, LeafState, GroupNode, ActionNode, OperatorNode } from "./types.d.ts";
 import { ComplexActionEngine } from "./ComplexActionEngine.ts";
 
 export class ComplexActionFormatter {
 
     static toString(state: ActiveActivityState): string {
-        const definition = SPECIAL_ACTIVITIES.find(a => a.slug === state.activitySlug);
+        const definition = ComplexActionRegistry.get(state.activitySlug);
         if (!definition) return "Unknown Activity";
 
         if (state.completedBy) return `${definition.name} - Complete`;
@@ -265,7 +265,7 @@ export class ComplexActionFormatter {
         if (typeof game !== 'undefined' && (game as any).i18n && (game as any).i18n.has(i18nKey)) {
             baseName = (game as any).i18n.localize(i18nKey);
         } else {
-            const definition = SPECIAL_ACTIVITIES.find(a => a.slug === key);
+            const definition = ComplexActionRegistry.get(key);
             if (definition) {
                 baseName = definition.name;
             } else {

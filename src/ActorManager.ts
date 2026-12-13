@@ -25,12 +25,62 @@ export class ActorManager {
         return actor ? actor.hasCondition("quickened") : false;
     }
 
+    private static parseSlugList(raw: unknown): string[] {
+        if (Array.isArray(raw)) {
+            return raw
+                .filter((s): s is string => typeof s === "string")
+                .map(s => s.trim().toLowerCase())
+                .filter(Boolean);
+        }
+        if (typeof raw === "string") {
+            return raw
+                .split(",")
+                .map(s => s.trim().toLowerCase())
+                .filter(Boolean);
+        }
+        return [];
+    }
+
+    private static getItemFlag(item: any, key: string): unknown {
+        if (!item) return undefined;
+        if (typeof item.getFlag === "function") {
+            const val = item.getFlag(SCOPE, key);
+            if (val !== undefined) return val;
+        }
+        return item.flags?.[SCOPE]?.[key];
+    }
+
+    private static getActorItems(actor: ActorPF2e | null | undefined): any[] {
+        const items = (actor as any)?.items;
+        if (!items) return [];
+        if (Array.isArray(items)) return items;
+        if (typeof items[Symbol.iterator] === "function") return Array.from(items);
+        if (typeof items.values === "function") return Array.from(items.values());
+        return [];
+    }
+
+    /**
+     * Collects any extra Quickened-eligible action slugs granted by item flags.
+     */
+    static getItemQuickenedSlugs(actor: ActorPF2e | null | undefined): string[] {
+        const slugs = new Set<string>();
+        for (const item of this.getActorItems(actor)) {
+            const raw = this.getItemFlag(item, "quickenedSlugs");
+            for (const slug of this.parseSlugList(raw)) {
+                slugs.add(slug);
+            }
+        }
+        return Array.from(slugs);
+    }
+
     /**
      * Checks if a logged action can fit into a Quickened slot
      */
     static isActionQuickenedEligible(combatant: CombatantPF2e, actionSlug: string): boolean {
         if (!this.hasQuickenedSnapshot(combatant)) return false;
-        return this.QUICKENED_ELIGIBLE_SLUGS.includes(actionSlug.toLowerCase());
+        const normalized = actionSlug.toLowerCase();
+        if (this.QUICKENED_ELIGIBLE_SLUGS.includes(normalized)) return true;
+        return this.getItemQuickenedSlugs((combatant as any).actor).includes(normalized);
     }
 
     /**
@@ -159,6 +209,7 @@ export class ActorManager {
         }
 
         // 2. Generate Extra Slots
+        const extraQuickenedSlugs = type === 'action' ? this.getItemQuickenedSlugs(actor) : [];
         for (const [key, def] of Object.entries(AddActionsLibrary)) {
             if (def.type !== type) continue;
 
@@ -172,8 +223,55 @@ export class ActorManager {
             }
 
             if (hasFeature) {
-                for (let i = 0; i < def.grants; i++) {
-                    slots.push({ isBase: false, type: type, definition: def });
+                const effectiveDef = (key === 'quickened' && extraQuickenedSlugs.length > 0)
+                    ? {
+                        ...def,
+                        allowedSlugs: Array.from(new Set([...(def.allowedSlugs ?? []), ...extraQuickenedSlugs]))
+                    }
+                    : def;
+                for (let i = 0; i < effectiveDef.grants; i++) {
+                    slots.push({ isBase: false, type: type, definition: effectiveDef });
+                }
+            }
+        }
+
+        // 2b. Generate Item-Level Flag Overrides (flags.<module-id>.extraReactions)
+        if (type === 'reaction') {
+            for (const item of this.getActorItems(actor)) {
+                const rawExtra = this.getItemFlag(item, "extraReactions");
+                if (rawExtra === undefined || rawExtra === null) continue;
+
+                const configs = Array.isArray(rawExtra) ? rawExtra : [rawExtra];
+                for (const cfg of configs) {
+                    let grants = 0;
+                    let allowedSlugs: string[] | undefined;
+
+                    if (typeof cfg === "number" && Number.isFinite(cfg) && cfg > 0) {
+                        grants = Math.floor(cfg);
+                    } else if (cfg && typeof cfg === "object") {
+                        const rawGrants = (cfg as any).grants ?? (cfg as any).count ?? 1;
+                        if (typeof rawGrants === "number" && Number.isFinite(rawGrants) && rawGrants > 0) {
+                            grants = Math.floor(rawGrants);
+                        }
+                        if ((cfg as any).allowedSlugs !== undefined) {
+                            const parsed = this.parseSlugList((cfg as any).allowedSlugs);
+                            if (parsed.length > 0) allowedSlugs = parsed;
+                        }
+                    }
+
+                    if (grants > 0) {
+                        const itemSlug = item.slug || item.system?.slug || `homebrew-reaction-${item.id || "item"}`;
+                        const def = {
+                            name: item.name || "Homebrew Reaction",
+                            slug: itemSlug,
+                            type: 'reaction' as const,
+                            grants,
+                            allowedSlugs
+                        };
+                        for (let i = 0; i < grants; i++) {
+                            slots.push({ isBase: false, type: 'reaction', definition: def });
+                        }
+                    }
                 }
             }
         }
@@ -242,7 +340,8 @@ export class ActorManager {
                     if (logEntry.type === 'system' || logEntry.msgId === 'System') return true;
 
                     const slug = logEntry.slug?.toLowerCase() || "";
-                    const isAllowed = s.definition?.allowedSlugs?.includes(slug) ?? false;
+                    const hasRestriction = Array.isArray(s.definition?.allowedSlugs);
+                    const isAllowed = hasRestriction ? s.definition!.allowedSlugs!.includes(slug) : true;
 
                     // Extra slots (like Quickened) usually require the action to be eligible
                     // unless it's a specific named allowed slug.
