@@ -7,6 +7,7 @@ import { findCombatantById, isCurrentUserActiveGM } from "../foundryCompat.ts";
 import { ChatMessageService } from "../chat/ChatMessageService.ts";
 import { SummonManager } from "../summons/index.ts";
 import { SocketSender } from "../sockets/SocketSender.ts";
+import { translate } from "../i18n.ts";
 
 export class ActionTrackerEvents {
     /**
@@ -159,14 +160,14 @@ export class ActionTrackerEvents {
             game.user.isGM ||
             combatant.actor?.testUserPermission?.(game.user, "OWNER") ||
             combatant.controllerCombatant?.actor?.testUserPermission?.(game.user, "OWNER");
-        if (!canUndo) return ui.notifications.warn("Permission denied.");
+        if (!canUndo) return ui.notifications.warn(translate("UI.Notify.PermissionDenied"));
 
         // Determine if we are allowed to undo this specific type
         const log = DBManager.getLog(combatant);
         const entry = log[index];
 
         if (entry?.type === 'system' && !game.user.isGM) {
-            return ui.notifications.warn("Only GMs can undo system-drains.");
+            return ui.notifications.warn(translate("UI.Notify.SystemUndoGMOnly"));
         }
 
         if (!msgId) return;

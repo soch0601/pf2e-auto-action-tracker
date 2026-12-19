@@ -14,6 +14,7 @@ export interface ActionLogEntry {
     label: string;
     type: 'action' | 'reaction' | 'system' | 'bonus';
     slug?: string;
+    skillSlug?: string;
     isQuickenedEligible: boolean;
     isBonusAction?: boolean;
     isOverspend?: boolean;
@@ -28,6 +29,7 @@ export interface ActionLogEntry {
     linkedMessages: linkedRolls[];
     rank?: number;
     distance?: number;
+    isStep?: boolean; // Language-safe marker for a 5ft Step
     baseCost?: number;
     spellSlot?: SpellSlotUsage;
     itemUsage?: ItemUsage;
@@ -99,10 +101,10 @@ export function getEntryCost(entry: ActionLogEntry, log?: readonly ActionLogEntr
         const myIndex = log.indexOf(entry);
         if (myIndex !== -1) {
             const logBeforeMe = log.slice(0, myIndex).reverse();
-            
+
             // Find the most recent Quickened Casting usage in this turn
             const featIndex = logBeforeMe.findIndex(e => e.slug === 'quickened-casting');
-            
+
             if (featIndex !== -1) {
                 // Check if any other spell consumed it already
                 const spellsInBetween = logBeforeMe.slice(0, featIndex).some(e => e.category === 'spell');

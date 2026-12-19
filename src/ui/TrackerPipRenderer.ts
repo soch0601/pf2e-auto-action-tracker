@@ -6,6 +6,7 @@ import { ComplexActionEngine } from "../complexActions/ComplexActionEngine.ts";
 import { SummonManager } from "../summons/index.ts";
 import { ChatMessageService } from "../chat/ChatMessageService.ts";
 import type { CombatantPF2e } from "module-helpers";
+import { translate } from "../i18n.ts";
 
 export interface PipRenderModel {
     entry: ActionLogEntry | null;
@@ -187,8 +188,8 @@ export class TrackerPipRenderer {
         const span = document.createElement("span");
         span.className = `action-icon locked ${pip.isGold ? 'quickened' : ''} tracker-tooltip`.trim();
         span.dataset.tooltip = lockedTooltip || (pip.isGold
-            ? "Uncommanded Quickened Action — Sustain or Command to unlock"
-            : "Uncommanded (0 Actions) — Sustain or Command to unlock");
+            ? translate("Minion.UncommandedQuickened")
+            : translate("Minion.UncommandedZero"));
         span.textContent = "A";
         actionLine.appendChild(span);
     }
@@ -197,13 +198,13 @@ export class TrackerPipRenderer {
         const span = document.createElement("span");
         span.className = `action-icon unspent ${pip.isGold ? 'quickened' : ''} tracker-tooltip`;
 
-        let tooltip = "Available Action";
+        let tooltip = translate("UI.AvailableAction");
         if (pip.slot?.definition) {
-            tooltip = `Available Action (${pip.slot.definition.name})`;
+            tooltip = translate("UI.AvailableActionNamed", { name: pip.slot.definition.name });
         } else if (pip.slot?.restrictionLabel) {
-            tooltip = `Available Action (${pip.slot.restrictionLabel})`;
+            tooltip = translate("UI.AvailableActionNamed", { name: pip.slot.restrictionLabel });
         } else if (pip.isGold) {
-            tooltip = "Available Bonus Action";
+            tooltip = translate("UI.AvailableBonusAction");
         }
 
         span.dataset.tooltip = tooltip;
@@ -213,28 +214,30 @@ export class TrackerPipRenderer {
 
     private static getSpentPipIconChar(pip: PipRenderModel, entry: ActionLogEntry, pipsToRender: PipRenderModel[]): string {
         if (pip.isGold) return "A";
+        if (pip.isOver) {
+            const overspentPipsForEntry = pipsToRender.filter(p => p.entry === entry && !p.isGold && p.isOver);
+            return overspentPipsForEntry.indexOf(pip) === 0 ? "A" : "";
+        }
 
-        const normalPipsForEntry = pipsToRender.filter(p => p.entry === entry && !p.isGold);
-        const normalSubIdx = normalPipsForEntry.indexOf(pip);
-        if (normalSubIdx !== 0) return "";
+        const basePipsForEntry = pipsToRender.filter(p => p.entry === entry && !p.isGold && !p.isOver);
+        const baseSubIdx = basePipsForEntry.indexOf(pip);
+        if (baseSubIdx !== 0) return "";
 
-        return this.CHAR_MAP[normalPipsForEntry.length.toString()] || "A";
+        return this.CHAR_MAP[Math.min(3, basePipsForEntry.length).toString()] || "A";
     }
 
     private static configureSecretPip(span: HTMLElement, isGold: boolean) {
         span.style.cursor = "default";
-        span.dataset.tooltip = `Used: Secret Action${isGold ? ' (Bonus Action)' : ''}`;
+        span.dataset.tooltip = translate("UI.UsedAction", {
+            label: translate("UI.SecretAction"),
+            suffix: isGold ? translate("UI.BonusActionSuffix") : "",
+            overspent: "",
+            info: ""
+        });
         span.addEventListener("click", (e) => {
             e.stopPropagation();
             e.preventDefault();
         }, { capture: true });
-    }
-
-    private static formatUsedLabel(entry: ActionLogEntry): string {
-        if (entry.label.startsWith("Eidolon: ")) {
-            return `Eidolon Used: ${entry.label.slice("Eidolon: ".length)}`;
-        }
-        return `Used: ${entry.label}`;
     }
 
     private static configureVisiblePip(
@@ -245,10 +248,17 @@ export class TrackerPipRenderer {
     ) {
         let suffix = '';
         if (pip.slot?.definition) suffix = ` (${pip.slot.definition.name})`;
-        else if (pip.isGold) suffix = ` (Bonus Action)`;
+        else if (pip.isGold) suffix = translate("UI.BonusActionSuffix");
 
         const fbInfo = getForceBarrageInfo(entry, flattenedLog);
-        const fullTooltip = `${this.formatUsedLabel(entry)}${suffix}${pip.isOver ? ' (Overspent)' : ''}${fbInfo ? ` - ${fbInfo}` : ''}`;
+        const isEidolon = entry.label.startsWith("Eidolon: ");
+        const displayLabel = isEidolon ? entry.label.slice("Eidolon: ".length) : entry.label;
+        const fullTooltip = translate(isEidolon ? "UI.EidolonUsedAction" : "UI.UsedAction", {
+            label: displayLabel,
+            suffix,
+            overspent: pip.isOver ? translate("UI.OverspentSuffix") : "",
+            info: fbInfo ? ` - ${fbInfo}` : ""
+        });
         span.dataset.tooltip = fullTooltip.replace(/\n/g, "<br>");
 
         if (entry.type === "system" || entry.msgId === "System") {
@@ -266,15 +276,15 @@ export class TrackerPipRenderer {
     ): string {
         if (isCommanded) {
             return defaultActions === 1
-                ? "Companion Commanded (2 Actions) — Click to revoke to 1"
-                : "Minion Commanded (2 Actions) — Click to revoke";
+                ? translate("Minion.GrantCompanionCommanded")
+                : translate("Minion.GrantMinionCommanded");
         }
         if (defaultActions === 1) {
             return hasStrideStrikeRestriction
-                ? "Mature Companion (1 Free Action) — Click to Command (2 Actions)"
-                : "Independent Familiar (1 Free Action) — Click to Command (2 Actions)";
+                ? translate("Minion.GrantMatureCompanion")
+                : translate("Minion.GrantIndependentFamiliar");
         }
-        return "Grant 2 Minion Actions (Command / Free Sustain)";
+        return translate("Minion.GrantTwoActions");
     }
 
     /**
@@ -305,7 +315,9 @@ export class TrackerPipRenderer {
             const canComplete = ComplexActionEngine.canComplete(lastSpecialAction);
 
             finishBtn.className = `action-icon finish-button tracker-tooltip ${!canComplete ? 'disabled' : ''}`;
-            finishBtn.dataset.tooltip = canComplete ? `Finish ${ComplexActionEngine.getName(lastSpecialAction)}` : `Waiting for requirements...`;
+            finishBtn.dataset.tooltip = canComplete
+                ? translate("UI.FinishActivity", { name: ComplexActionEngine.getName(lastSpecialAction) })
+                : translate("UI.WaitingRequirements");
             finishBtn.dataset.combatantId = c.id;
             finishBtn.innerHTML = '<i class="fas fa-check-circle"></i>';
 
@@ -318,7 +330,7 @@ export class TrackerPipRenderer {
         } else {
             const addBtn = document.createElement("span");
             addBtn.className = "action-icon add-button tracker-tooltip";
-            addBtn.dataset.tooltip = "Add Manual Action";
+            addBtn.dataset.tooltip = translate("UI.AddManualAction");
             addBtn.dataset.combatantId = c.id;
             addBtn.innerHTML = '<i class="fas fa-plus-circle"></i>';
             actionLine.appendChild(addBtn);
@@ -366,7 +378,7 @@ export class TrackerPipRenderer {
         if (reactionSlots.length === 0 && SummonManager.isMinion(combatant)) {
             const span = document.createElement("span");
             span.className = "action-icon reaction locked tracker-tooltip";
-            span.dataset.tooltip = "Minions cannot use reactions";
+            span.dataset.tooltip = translate("Minion.NoReactions");
             span.textContent = "R";
             targetContainer.appendChild(span);
             return;
@@ -377,13 +389,15 @@ export class TrackerPipRenderer {
             const entry = slot.spentBy;
             span.className = `action-icon reaction ${entry ? 'spent' : 'unspent'} tracker-tooltip`;
 
-            let tooltip = 'Reaction Available';
+            let tooltip = translate("UI.AvailableReaction");
             if (entry) {
                 let suffix = '';
                 if (slot.definition) suffix = ` (${slot.definition.name})`;
-                tooltip = `${this.formatUsedLabel(entry)}${suffix}`;
+                const isEidolon = entry.label.startsWith("Eidolon: ");
+                const displayLabel = isEidolon ? entry.label.slice("Eidolon: ".length) : entry.label;
+                tooltip = translate(isEidolon ? "UI.EidolonUsedReaction" : "UI.UsedReaction", { label: displayLabel, suffix });
             } else if (slot.definition) {
-                tooltip = `Available Reaction (${slot.definition.name})`;
+                tooltip = translate("UI.AvailableReactionNamed", { name: slot.definition.name });
             }
 
             span.dataset.tooltip = tooltip.replace(/\n/g, "<br>");

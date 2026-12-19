@@ -173,3 +173,62 @@ export function getSlugFromMsgFlavor(htmlString: string): string | undefined {
 
     return cleanBase ? cleanBase.toLowerCase() : undefined;
 }
+
+/**
+ * Extracts just the Interact-style subtype (e.g. "draw", "reload") from the header subtitle, if any.
+ * Uses getInteractSubtype, which compares against PF2E i18n keys - i18n safe
+ */
+function getSubtypeFromMsgFlavor(htmlString: string): string | undefined {
+    // The `typeof document === "undefined"` guard is specifically for headless Node test
+    // environments so tests don't crash when resolving slugs without a DOM.  Will need to test
+    // interact (:reload) manually
+    if (!htmlString || typeof document === "undefined") return undefined;
+    const tempDiv = document.createElement("div");
+    tempDiv.innerHTML = htmlString;
+    const header = tempDiv.querySelector('h4.action, .card-header h3, h3');
+    const rawSubtitle = header?.querySelector('.subtitle')?.textContent?.trim() || "";
+    return rawSubtitle ? (getInteractSubtype(rawSubtitle) || undefined) : undefined;
+}
+
+/**
+ * Language-safe(r) slug resolution.
+ *
+ * Order:
+ *  1. flags.pf2e.context.action
+ *  2. message.item.slug
+ *  3. slug of the item at flags.pf2e.origin.uuid
+ *  4. roll options "item:slug:*" / "origin:item:slug:*"
+ *  5. sluggified header text (legacy / homebrew / unit tests) - this is not language safe, but still a fall back
+ *
+ * For 2–4, an Interact-style subtype from the header (":draw", ":reload", ...) is appended
+ */
+export function getSlugFromMessage(message: any, htmlPool?: string, opts: { useContextAction?: boolean } = {}): string | undefined {
+    const pf2e = message?.flags?.pf2e;
+    const pool = htmlPool ?? `${message?.flavor || ""} ${message?.content || ""}`.trim();
+
+    const contextAction = (opts.useContextAction ?? true) ? pf2e?.context?.action : undefined;
+    if (contextAction) return String(contextAction).toLowerCase();
+
+    let base: string | undefined = message?.item?.slug || undefined;
+
+    if (!base && pf2e?.origin?.uuid && typeof fromUuidSync === "function") {
+        try {
+            base = (fromUuidSync(pf2e.origin.uuid) as any)?.slug || undefined;
+        } catch {
+            // Compendium or unavailable document; fall through to other sources
+        }
+    }
+
+    if (!base) {
+        const options: string[] = pf2e?.context?.options || [];
+        const opt = options.find(o => o.startsWith("origin:item:slug:")) ?? options.find(o => o.startsWith("item:slug:"));
+        if (opt) base = opt.split(":").pop() || undefined;
+    }
+
+    if (base) {
+        const subtype = getSubtypeFromMsgFlavor(pool);
+        return (subtype ? `${base}:${subtype}` : base).toLowerCase();
+    }
+
+    return getSlugFromMsgFlavor(pool);
+}

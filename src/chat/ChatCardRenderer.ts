@@ -5,6 +5,7 @@ import { ActionManager } from "../ActionManager.ts";
 import { DamageCombinator } from "../damageCombinator.ts";
 import { SocketSender } from "../sockets/SocketSender.ts";
 import { SettingsManager } from "../SettingsManager.ts";
+import { translate } from "../i18n.ts";
 
 export class ChatCardRenderer {
     public static lastClickedMessageId: string | null = null;
@@ -210,11 +211,11 @@ export class ChatCardRenderer {
         const noBtn = card.querySelector<HTMLButtonElement>("button[data-action='sustain-no']");
         if (!yesBtn || !noBtn) return;
         if (choiceData.choice === "yes") {
-            yesBtn.innerHTML = '<i class="fas fa-check"></i> Sustained';
+            yesBtn.innerHTML = `<i class="fas fa-check"></i> ${translate("Sustain.Sustained")}`;
             yesBtn.disabled = true;
             noBtn.style.display = "none";
         } else {
-            noBtn.innerHTML = '<i class="fas fa-times"></i> Lapsed';
+            noBtn.innerHTML = `<i class="fas fa-times"></i> ${translate("Sustain.Lapsed")}`;
             noBtn.disabled = true;
             yesBtn.style.display = "none";
         }
@@ -228,7 +229,7 @@ export class ChatCardRenderer {
         resetBtn.style.width = "auto";
         resetBtn.style.flex = "0 0 auto";
         resetBtn.innerHTML = '<i class="fas fa-undo"></i>';
-        resetBtn.title = "Reset Choice";
+        resetBtn.title = translate("Sustain.ResetChoice");
         resetBtn.style.marginLeft = "5px";
         resetBtn.addEventListener("click", async (e) => {
             e.preventDefault();
@@ -328,10 +329,10 @@ export class ChatCardRenderer {
                 alias: actor.name
             },
             whisper: whisperUserIds,
-            flavor: `<h4 class="action"><strong>Sustain</strong> <span class="action-glyph">1</span></h4>`,
+            flavor: `<h4 class="action"><strong>${translate("Sustain.SustainButton")}</strong> <span class="action-glyph">1</span></h4>`,
             content: `
                 <div class="pf2e-auto-action-tracker-sustain-card-container">
-                    <div class="pf2e">Sustaining <strong>${displayName}</strong></div>
+                    <div class="pf2e">${translate("Sustain.Sustaining", { itemName: displayName })}</div>
                     ${spellContent}
                 </div>
             `,

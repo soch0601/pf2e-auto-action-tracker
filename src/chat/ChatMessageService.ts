@@ -1,5 +1,6 @@
 import { logError } from "../logger.ts";
 import { MovementManager } from "../MovementManager.ts";
+import { translate } from "../i18n.ts";
 
 export class ChatMessageService {
     /**
@@ -59,7 +60,7 @@ export class ChatMessageService {
 
         const message = (globalThis as any).game?.messages?.get?.(msgId);
         if (message && !this.canCurrentUserSeeMessage(message)) {
-            (globalThis as any).ui?.notifications?.warn?.("You cannot view the source of a secret action.");
+            (globalThis as any).ui?.notifications?.warn?.(translate("UI.Notify.SecretActionBlocked"));
             return;
         }
 
@@ -83,7 +84,7 @@ export class ChatMessageService {
             if (retryLi) {
                 this.highlightChatElement(retryLi, "highlight", 2000);
             } else {
-                (globalThis as any).ui?.notifications?.info?.("Action source found, but too far back in history to highlight.");
+                (globalThis as any).ui?.notifications?.info?.(translate("UI.Notify.HistoryTooFar"));
             }
         }, 250);
     }

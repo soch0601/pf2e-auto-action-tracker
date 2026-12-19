@@ -411,5 +411,33 @@ globalThis.game.combat = combat;
     isCompanionCompendiaActive = true;
 }
 
+// 6. Localized restrictionLabel verification
+{
+    const prevI18n = globalThis.game.i18n;
+    globalThis.game.i18n = {
+        localize: (key) => ({
+            "PF2E_ACTION_TRACKER.Minion.RestrictionStrideOrStrike": "Marcher ou Frapper",
+            "PF2E_ACTION_TRACKER.Minion.RestrictionStride": "Marcher",
+        }[key] ?? key),
+    };
+    try {
+        const matureWolf = new MockActor({
+            id: "wolf-mature-i18n",
+            name: "Mature Wolf",
+            traits: ["animal", "minion"],
+            level: 4,
+            ownership: { [player1.id]: 3 },
+            items: [{ type: "feat", slug: "mature-animal-companion", name: "Mature Animal Companion" }]
+        });
+        const wolfToken = new MockTokenDoc({ id: "tok-wolf-i18n", actor: matureWolf });
+        globalThis.canvas.scene.tokens = [wolfToken];
+        const minions = SummonManager.getSummonedMinionsForCombatant(druidCombatant, combat);
+        const slots = ActorManager.getSlots(minions[0], "action");
+        assert.equal(slots[0].restrictionLabel, "Marcher ou Frapper");
+    } finally {
+        globalThis.game.i18n = prevI18n;
+    }
+}
+
 console.warn = originalWarn;
 console.log("All animal companion tests passed!");

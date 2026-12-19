@@ -1,5 +1,6 @@
 import { SCOPE } from "../globals.ts";
 import { ComplexActionRegistry } from "../complexActions/ComplexActionRegistry.ts";
+import { translate } from "../i18n.ts";
 
 function localizeOrFallback(key: string, fallback: string): string {
     const i18n = (globalThis as any).game?.i18n;
@@ -123,7 +124,9 @@ export class HomebrewActivitiesDialog extends ApplicationV2Base {
                         textarea.value = text;
                     } catch (err) {
                         const msg = err instanceof Error ? err.message : String(err);
-                        (globalThis as any).ui?.notifications?.error?.(`Failed to read JSON file: ${msg}`);
+                        (globalThis as any).ui?.notifications?.error?.(
+                            translate("Settings.HomebrewComplexActions.ErrorReadFile", { error: msg })
+                        );
                     }
                 });
             },
@@ -143,13 +146,15 @@ export class HomebrewActivitiesDialog extends ApplicationV2Base {
                             parsed = JSON.parse(raw);
                         } catch (err) {
                             const msg = err instanceof Error ? err.message : String(err);
-                            (globalThis as any).ui?.notifications?.error?.(`Invalid JSON syntax: ${msg}`);
+                            (globalThis as any).ui?.notifications?.error?.(
+                                translate("Settings.HomebrewComplexActions.ErrorInvalidJson", { error: msg })
+                            );
                             return false;
                         }
 
                         if (!Array.isArray(parsed)) {
                             (globalThis as any).ui?.notifications?.error?.(
-                                "Homebrew activities JSON must be an array of SpecialActivity objects."
+                                translate("Settings.HomebrewComplexActions.ErrorMustBeArray")
                             );
                             return false;
                         }

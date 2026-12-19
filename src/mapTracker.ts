@@ -1,4 +1,5 @@
 import type { ActionLogEntry } from "./ActionLogTypes";
+import { translate } from "./i18n.ts";
 
 export function isMapRelevantAction(entry: Partial<ActionLogEntry>): boolean {
     return entry.isMapRelevant === true && entry.type !== "reaction" && !entry.actionModifiers?.includes("deferMAP");
@@ -88,35 +89,39 @@ export function getMapDisplayState(map: { attackCount: number, penalty?: number 
         if (map.penalty <= 0) {
             return {
                 visible: false,
-                core: { text: "MAP: 0", inline: true, tooltip: "MAP 0: no multiple attack penalty" },
+                core: { text: translate("MAP.CoreLabel", { value: "0" }), inline: true, tooltip: translate("MAP.TooltipNone") },
                 compact: { text: "", inline: true, tooltip: "" },
             };
         }
         if (map.penalty === 2) {
+            const tooltip = translate("MAP.TooltipFixed2");
             return {
                 visible: true,
-                core: { text: "MAP: -2", inline: true, tooltip: "MAP: -2 penalty" },
-                compact: { text: "M-2", inline: true, tooltip: "MAP: -2 penalty" },
+                core: { text: translate("MAP.CoreLabel", { value: "-2" }), inline: true, tooltip },
+                compact: { text: translate("MAP.CompactLabel", { value: "-2" }), inline: true, tooltip },
             };
         }
         if (map.penalty === 4 || map.penalty === 5) {
+            const tooltip = translate("MAP.TooltipTier", { tier: 1, range: "-4 | -5" });
             return {
                 visible: true,
-                core: { text: "MAP: -4 | -5", inline: true, tooltip: "MAP 1: -4 | -5" },
-                compact: { text: "M1", inline: true, tooltip: "MAP 1: -4 | -5" },
+                core: { text: translate("MAP.CoreLabel", { value: "-4 | -5" }), inline: true, tooltip },
+                compact: { text: translate("MAP.CompactLabel", { value: "1" }), inline: true, tooltip },
             };
         }
         if (map.penalty === 6 || map.penalty === 7) {
+            const tooltip = translate("MAP.TooltipTier1With2");
             return {
                 visible: true,
-                core: { text: "MAP: -6 | -7", inline: true, tooltip: "MAP 1 w/-2: -6 | -7" },
-                compact: { text: "M1-2", inline: true, tooltip: "MAP 1 w/-2: -6 | -7" },
+                core: { text: translate("MAP.CoreLabel", { value: "-6 | -7" }), inline: true, tooltip },
+                compact: { text: translate("MAP.CompactLabel", { value: "1-2" }), inline: true, tooltip },
             };
         }
+        const tooltip = translate("MAP.TooltipTier", { tier: 2, range: "-8 | -10" });
         return {
             visible: true,
-            core: { text: "MAP: -8 | -10", inline: true, tooltip: "MAP 2: -8 | -10" },
-            compact: { text: "M2", inline: true, tooltip: "MAP 2: -8 | -10" },
+            core: { text: translate("MAP.CoreLabel", { value: "-8 | -10" }), inline: true, tooltip },
+            compact: { text: translate("MAP.CompactLabel", { value: "2" }), inline: true, tooltip },
         };
     }
 
@@ -125,15 +130,15 @@ export function getMapDisplayState(map: { attackCount: number, penalty?: number 
     if (tier === 0) {
         return {
             visible: false,
-            core: { text: "MAP: 0", inline: true, tooltip: "MAP 0: no multiple attack penalty" },
+            core: { text: translate("MAP.CoreLabel", { value: "0" }), inline: true, tooltip: translate("MAP.TooltipNone") },
             compact: { text: "", inline: true, tooltip: "" },
         };
     }
 
     const range = tier === 1 ? "-4 | -5" : "-8 | -10";
-    const coreText = `MAP: ${range}`;
-    const tooltip = `MAP ${tier}: ${range}`;
-    const compactText = `M${tier}`;
+    const coreText = translate("MAP.CoreLabel", { value: range });
+    const tooltip = translate("MAP.TooltipTier", { tier, range });
+    const compactText = translate("MAP.CompactLabel", { value: tier });
 
     return {
         visible: true,

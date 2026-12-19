@@ -1,7 +1,8 @@
 import type { IActionDetector } from "./IActionDetector.ts";
-import { getCostFromMsgFlavor, getIsReaction, getLabelFromMsgFlavor, getSlugFromMsgFlavor } from "./detectorUtilities.ts";
+import { getCostFromMsgFlavor, getIsReaction, getLabelFromMsgFlavor, getSlugFromMessage } from "./detectorUtilities.ts";
 import { SCOPE } from "../globals.ts";
 import { logInfo } from "../logger.ts";
+import { translate } from "../i18n.ts";
 
 export class GenericActionDetector {
 
@@ -34,8 +35,8 @@ export class GenericActionDetector {
         const htmlPool = `${message.flavor || ""} ${message.content || ""}`.trim();
         const isReaction = getIsReaction(message.item, message.flags?.pf2e, htmlPool) || false;
         const cost = getCostFromMsgFlavor(htmlPool) ?? 1;
-        const slug = getSlugFromMsgFlavor(htmlPool) || "unknown-action";
-        const label = getLabelFromMsgFlavor(htmlPool) || "Unknown Action";
+        const slug = getSlugFromMessage(message, htmlPool) || "unknown-action";
+        const label = getLabelFromMsgFlavor(htmlPool) || translate("Detector.UnknownAction");
 
         return { cost, slug, label, isReaction };
     }

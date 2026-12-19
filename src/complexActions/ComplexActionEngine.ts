@@ -5,6 +5,7 @@ import { MovementHistoryService } from "../MovementHistoryService.ts";
 import type { CombatantPF2e, ActorPF2e } from "module-helpers";
 import { ActorManager } from "../ActorManager.ts";
 import { logInfo } from "../logger.ts";
+import { translate } from "../i18n.ts";
 
 export type ComplexActionFormatCallback = (state: ActiveActivityState) => string;
 
@@ -146,7 +147,8 @@ export class ComplexActionEngine {
         if (isMoveEdit && combatant) {
             const moveData = this._getUpdatedMoveData(newState, leaf, combatant);
             if (moveData) {
-                leaf.childActions[actionIndex].label = moveData.isOverflow ? `${moveData.label} (EXCEEDED)` : moveData.label;
+                const suffix = ` ${translate("Movement.Exceeded")}`;
+                leaf.childActions[actionIndex].label = moveData.isOverflow ? `${moveData.label}${suffix}` : moveData.label;
                 leaf.childActions[actionIndex].cost = 0; // Maintain the "swallow"
                 (leaf.childActions[actionIndex] as any).coords = moveData.activityPath;
 
@@ -463,7 +465,7 @@ export class ComplexActionEngine {
             const canInterrupt = node.properties?.modifiers?.includes('allowInterruption') ?? false;
             const movementMode = leaf.subtype || 'stride';
 
-            if (incoming.action.label === 'Step') {
+            if (incoming.action.isStep || incoming.action.label === 'Step') {
                 incoming.slug = 'step';
             }
             // If incoming is a move action but this leaf is looking for sneak, convert it
@@ -474,6 +476,7 @@ export class ComplexActionEngine {
                     incoming.action.category = 'skill';
                     incoming.action.slug = 'sneak';
                     incoming.action.label = 'Sneak';
+                    incoming.action.isStep = false;
                 }
             }
 
@@ -504,13 +507,14 @@ export class ComplexActionEngine {
 
                 if (activityPath.length > 0) {
                     // Ask MovementHistoryService to measure this specific slice
-                    let { distance, cost, label } = MovementHistoryService.measurePath(actor, tokenDoc?.object, activityPath, movementMode);
+                    let { distance, cost, label, isStep } = MovementHistoryService.measurePath(actor, tokenDoc?.object, activityPath, movementMode);
 
                     if (incoming.slug === 'sneak') {
                         const activeSpeed = ActorManager.getActiveSpeed((actor as any as ActorPF2e), "stride") || 30;
                         const sneakSpeed = activeSpeed / 2;
                         cost = Math.ceil(distance / sneakSpeed);
                         label = `Sneak: ${distance}ft`;
+                        isStep = false;
                     }
 
                     const maxAllowed = leaf.maxCost ?? 1;
@@ -522,6 +526,7 @@ export class ComplexActionEngine {
 
                         incoming.cost = 0;
                         incoming.action.label = label;
+                        incoming.action.isStep = isStep;
                         (incoming.action as any).coords = activityPath;
 
                         if (canInterrupt && leaf.childActions.length > 0) {
@@ -572,7 +577,7 @@ export class ComplexActionEngine {
                 || (leaf.type === 'spell' && leaf.subtype === 'cast-a-spell' && incoming.type === 'spell');
 
             if (subtypeMatch) {
-                const incomingCostValue = typeof incoming.cost === 'function' ? incoming.cost(incoming.action) : (incoming.cost || 1);
+                const incomingCostValue = typeof incoming.cost === 'function' ? incoming.cost(incoming.action) : (incoming.cost ?? 1);
 
                 // Act Together RAW: one partner may take a 1-, 2-, or 3-action activity, and the other MUST take a 1-action activity.
                 if (leaf.modifiers?.includes('actTogetherPartner') && incomingCostValue > 1) {

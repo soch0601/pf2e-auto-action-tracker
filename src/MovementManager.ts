@@ -9,8 +9,8 @@ import { isCurrentUserActiveGM } from "./foundryCompat.ts";
 import { SocketSender } from "./sockets/SocketSender.ts";
 import { AlertService } from "./chat/AlertService.ts";
 import { SummonManager, isRiderMounted } from "./summons/index.ts";
-
 import { MovementHistoryService } from "./MovementHistoryService.ts";
+import { translate } from "./i18n.ts";
 
 const MOVEMENT_FLAG = "movementHistorySnapshot";
 
@@ -223,14 +223,13 @@ export class MovementManager {
 
         const getDist = (act: ActionLogEntry) => {
             if (act.distance !== undefined) return act.distance;
-            if (act.label === 'Step') return 5;
+            if (act.isStep || act.label === 'Step') return 5; // label check: legacy logs only
             const match = act.label.match(/\d+/);
             return match ? parseInt(match[0]) : 0;
         };
         const totalRecorded = moveActions.reduce((acc, a) => acc + getDist(a), 0);
 
         // Jitter/GM Drag Checks - only return if distance is 0 and we have no recorded movement to undo
-        if (distance > 200) return;
         if (distance === 0 && totalRecorded === 0) return;
         const movementMode = MovementManager._normalizeMovementMode(tokenDoc.movementAction);
         const activeSpeed = ActorManager.getActiveSpeed(actor, movementMode) || 30;
@@ -290,7 +289,8 @@ export class MovementManager {
             if (isContinuation && lastResult && activeMsgId && isActiveMove) {
                 const newCost = Math.ceil(segmentDistance / activeSpeed);
                 const label = MovementHistoryService.getMovementLabel(segmentDistance, newCost, movementMode, isDifficult);
-                await ActionManager.editAction(combatant, activeMsgId, { label, cost: newCost, slug: movementMode, distance: segmentDistance });
+                const isStep = MovementHistoryService.isStep(segmentDistance, newCost, movementMode, isDifficult);
+                await ActionManager.editAction(combatant, activeMsgId, { label, cost: newCost, slug: movementMode, distance: segmentDistance, isStep });
             } else {
                 // If it's a new drag starting from a fresh history, we treat its distance relative to what's already recorded.
                 const newDistance = isContinuation ? distance - totalRecorded : segmentDistance;
@@ -308,7 +308,8 @@ export class MovementManager {
                         slug: movementMode,
                         linkedMessages: [],
                         isQuickenedEligible: true,
-                        distance: newDistance
+                        distance: newDistance,
+                        isStep: MovementHistoryService.isStep(newDistance, cost, movementMode, isDifficult)
                     });
                 }
             }
@@ -363,7 +364,8 @@ export class MovementManager {
             await ActionManager.editAction(combatant, activeMsgId, {
                 label,
                 cost: newCost,
-                distance: newDist
+                distance: newDist,
+                isStep: MovementHistoryService.isStep(newDist, newCost, movementMode, isDifficult)
             });
         } else {
             // Start new move action
@@ -379,7 +381,8 @@ export class MovementManager {
                 slug: movementMode,
                 linkedMessages: [],
                 isQuickenedEligible: true,
-                distance: delta
+                distance: delta,
+                isStep: MovementHistoryService.isStep(delta, cost, movementMode, isDifficult)
             });
         }
     }
@@ -494,7 +497,7 @@ export class MovementManager {
 
                 if (!wasMove) {
                     const alertActor = SummonManager.getAlertTargetActor(combatant) ?? actor;
-                    AlertService.triggerAlert(alertActor, 'Undo Correction', `Movement undo detected. Reverted: ${label}`, 'undoAlert');
+                    AlertService.triggerAlert(alertActor, translate("Alert.UndoCorrectionHeader"), translate("Alert.UndoReverted", { label }), 'undoAlert');
                 } else {
                     break; // Successfully removed the movement segment
                 }

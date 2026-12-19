@@ -1,8 +1,9 @@
 import type { IActionDetector } from './IActionDetector.ts';
 import { SCOPE } from '../globals.ts';
-import { getCostFromMsgFlavor, getIsReaction, getLabelFromMsgFlavor, getSlugFromMsgFlavor } from './detectorUtilities.ts';
+import { getCostFromMsgFlavor, getIsReaction, getLabelFromMsgFlavor, getSlugFromMessage } from './detectorUtilities.ts';
 import { getActionMapMetadata } from './actionMapMetadata.ts';
 import { logInfo } from '../logger.ts';
+import { translate } from '../i18n.ts';
 
 export class SpellDetector {
 
@@ -60,8 +61,8 @@ export class SpellDetector {
         const htmlPool = `${message.flavor || ""} ${message.content || ""}`.trim();
         const isReaction = getIsReaction(message.item, message.flags?.pf2e, htmlPool);
 
-        const label = item?.name || getLabelFromMsgFlavor(htmlPool) || "Spell Cast";
-        const slug = (item?.slug || getSlugFromMsgFlavor(htmlPool) || "spell-cast").toLowerCase();
+        const label = item?.name || getLabelFromMsgFlavor(htmlPool) || translate("Detector.SpellCast");
+        const slug = (item?.slug || getSlugFromMessage(message, htmlPool, { useContextAction: false }) || "spell-cast").toLowerCase();
 
         // PF2e system stores spell rank in various places depending on the message type
         const rank = flags.origin?.castRank

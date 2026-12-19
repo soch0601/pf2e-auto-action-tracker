@@ -1,7 +1,8 @@
 import type { IActionDetector } from './IActionDetector.ts';
 import { SCOPE } from '../globals.ts';
-import { getLabelFromMsgFlavor, getSlugFromMsgFlavor } from './detectorUtilities.ts';
+import { getLabelFromMsgFlavor, getSlugFromMessage } from './detectorUtilities.ts';
 import { logInfo } from '../logger.ts';
+import { translate } from '../i18n.ts';
 
 export class ConsumableDetector {
 
@@ -46,8 +47,8 @@ export class ConsumableDetector {
         const htmlPool = `${message.flavor || ""} ${message.content || ""}`.trim();
 
         // Use the label from the item name, or fall back to "Consumable"
-        const label = message.item?.name || getLabelFromMsgFlavor(htmlPool) || "Consumable";
-        const slug = (message.item?.slug || getSlugFromMsgFlavor(htmlPool) || "use-consumable").toLowerCase();
+        const label = message.item?.name || getLabelFromMsgFlavor(htmlPool) || translate("Detector.Consumable");
+        const slug = (message.item?.slug || getSlugFromMessage(message, htmlPool, { useContextAction: false }) || "use-consumable").toLowerCase();
 
         // Determine if this specific use was a reaction
         const isReaction = false;

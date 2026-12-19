@@ -9,28 +9,25 @@ const { SPECIAL_ACTIVITIES } = await import("../src/complexActions/library.ts");
 const { getLabelFromMsgFlavor, getSlugFromMsgFlavor } = await import("../src/chatTypeDetectors/detectorUtilities.ts");
 const { getCurrentMapStateFromLog, getMapDisplayState, formatMapLabel } = await import("../src/mapTracker.ts");
 
-// 2. Mock global game object for Foundry internationalization lookup
+import { readFileSync } from "node:fs";
+
+// 2. Mock global game object for Foundry internationalization lookup using lang/en.json
+const enJson = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "lang", "en.json"), "utf8"));
+
 globalThis.game = {
     i18n: {
         has(key) {
-            const knownKeys = [
-                "PF2E_ACTION_TRACKER.Actions.strike",
-                "PF2E_ACTION_TRACKER.Actions.step",
-                "PF2E_ACTION_TRACKER.Actions.stride",
-                "PF2E_ACTION_TRACKER.Actions.interact",
-                "PF2E_ACTION_TRACKER.Actions.interact:reload",
-                "PF2E_ACTION_TRACKER.Actions.interact:change-grip-2h"
-            ];
-            return knownKeys.includes(key);
+            return key in enJson;
         },
         localize(key) {
-            if (key === "PF2E_ACTION_TRACKER.Actions.strike") return "Strike";
-            if (key === "PF2E_ACTION_TRACKER.Actions.step") return "Step";
-            if (key === "PF2E_ACTION_TRACKER.Actions.stride") return "Stride";
-            if (key === "PF2E_ACTION_TRACKER.Actions.interact") return "Interact";
-            if (key === "PF2E_ACTION_TRACKER.Actions.interact:reload") return "Interact: Reload";
-            if (key === "PF2E_ACTION_TRACKER.Actions.interact:change-grip-2h") return "Interact: Change Grip (2H)";
-            return key;
+            return enJson[key] ?? key;
+        },
+        format(key, data = {}) {
+            let str = enJson[key] ?? key;
+            return Object.entries(data).reduce(
+                (acc, [k, v]) => acc.replace(new RegExp(`\\{${k}\\}`, "g"), String(v ?? "")),
+                str
+            );
         }
     }
 };
@@ -123,7 +120,7 @@ const touchAndGoState = ComplexActionEngine.maybeStart("touch-and-go", "msg-123"
 assert.ok(touchAndGoState, "Failed to start touch-and-go");
 
 const startString = ComplexActionFormatter.toString(touchAndGoState);
-const expectedStart = "Touch and Go - Waiting for:\n• (Optional) Step\n&nbsp;&nbsp;&nbsp;&nbsp;<small><i>and</i></small>\n• (Optional) (Optional) Interact: Change Grip (2H), (Optional) Interact:change Grip 1h, or (Optional) Interact\n&nbsp;&nbsp;&nbsp;&nbsp;<small><i>then</i></small>\n• Interact: Reload";
+const expectedStart = "Touch and Go - Waiting for:\n• (Optional) Step\n&nbsp;&nbsp;&nbsp;&nbsp;<small><i>and</i></small>\n• (Optional) (Optional) Interact: Change Grip (2H), (Optional) Interact: Change Grip (1H), or (Optional) Interact\n&nbsp;&nbsp;&nbsp;&nbsp;<small><i>then</i></small>\n• Interact: Reload";
 assert.equal(startString, expectedStart);
 
 
@@ -136,7 +133,7 @@ stepLeaf.isClosed = true;
 updatedState1.orderedActivityChildActions.push({ msgId: "msg-step", label: "Step", cost: 1 });
 
 const stepString = ComplexActionFormatter.toString(updatedState1);
-const expectedStep = "Touch and Go - Waiting for:\n• (Optional) (Optional) Interact: Change Grip (2H), (Optional) Interact:change Grip 1h, or (Optional) Interact\n&nbsp;&nbsp;&nbsp;&nbsp;<small><i>then</i></small>\n• Interact: Reload";
+const expectedStep = "Touch and Go - Waiting for:\n• (Optional) (Optional) Interact: Change Grip (2H), (Optional) Interact: Change Grip (1H), or (Optional) Interact\n&nbsp;&nbsp;&nbsp;&nbsp;<small><i>then</i></small>\n• Interact: Reload";
 assert.equal(stepString, expectedStep);
 
 

@@ -174,4 +174,44 @@ assert.equal(result9Action.slots[0].spentBy.type, 'system');
 assert.equal(result9Reaction.overspent.length, 0);
 assert.equal(result9Reaction.slots[0].spentBy.msgId, 'System'); // Reaction drained!
 
+// --- TEST 10: Single 5-action movement spans into overspend (T + A! + +1 overflow) ---
+const { TrackerPipRenderer } = await import("../src/ui/TrackerPipRenderer.ts");
+const prevDoc = globalThis.document;
+const prevGame = globalThis.game;
+const makeEl = (tag) => ({
+    tag,
+    className: "",
+    textContent: "",
+    dataset: {},
+    style: {},
+    children: [],
+    appendChild(child) { this.children.push(child); return child; },
+    addEventListener() {}
+});
+globalThis.document = { createElement: makeEl };
+globalThis.game = { messages: { get: () => null } };
+try {
+    const plainCombatant = new MockCombatant(new MockActor());
+    const move5Entry = { type: 'action', cost: 5, msgId: 'move-tok-1', label: 'Stride: 125ft', category: 'move', slug: 'stride', isQuickenedEligible: true, linkedMessages: [] };
+    const alloc5 = ah.allocateSlots(plainCombatant, [move5Entry], 'action');
+    assert.equal(alloc5.overspent.length, 1);
+    const pipModels = TrackerPipRenderer.buildActionPipModels(alloc5.slots, alloc5.overspent, false, false);
+    assert.equal(pipModels.length, 5);
+    assert.equal(pipModels.filter(p => !p.isOver).length, 3);
+    assert.equal(pipModels.filter(p => p.isOver).length, 2);
+
+    const actionLine = makeEl("div");
+    const state = { pipsRendered: 0, overflowCount: 0, hasRenderedOverspent: false };
+    for (const pip of pipModels) {
+        TrackerPipRenderer.renderActionPip(pip, pipModels, [move5Entry], state, actionLine);
+    }
+    assert.equal(state.overflowCount, 1, "5-action move on 3-action actor has +1 overflow beyond rendered overspent pip");
+    assert.equal(actionLine.children[0].textContent, "T", "First 3 base pips render as T");
+    assert.equal(actionLine.children[3].textContent, "A", "First overspent pip renders as A");
+    assert.equal(actionLine.children[4].textContent, "!", "Overspent pip has ! indicator");
+} finally {
+    globalThis.document = prevDoc;
+    globalThis.game = prevGame;
+}
+
 console.log("All slot allocation tests passed!");

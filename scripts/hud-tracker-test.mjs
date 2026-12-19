@@ -518,3 +518,35 @@ assert.match(mainSource, /CombatTrackerSync\.ensurePf2eHudSynced/);
 assert.match(combatTrackerSyncSource, /syncPf2eHudTracker/);
 assert.match(combatTrackerSyncSource, /MutationObserver/);
 assert.doesNotMatch(combatTrackerSyncSource, /window\.setTimeout\(\(\) => \{\s*if \(!SettingsManager\.get\("showPf2eHudTracker"\)\) return;/);
+
+// Localized MAP output verification
+const prevGame = globalThis.game;
+globalThis.game = {
+    ...(prevGame || {}),
+    i18n: {
+        localize: (key) => ({
+            "PF2E_ACTION_TRACKER.MAP.TooltipNone": "PAM 0: aucune pénalité",
+            "PF2E_ACTION_TRACKER.MAP.TooltipTier1With2": "PAM 1 avec -2: -6 | -7",
+        }[key] ?? key),
+        format: (key, data) => {
+            const templates = {
+                "PF2E_ACTION_TRACKER.MAP.CoreLabel": "PAM : {value}",
+                "PF2E_ACTION_TRACKER.MAP.CompactLabel": "P{value}",
+                "PF2E_ACTION_TRACKER.MAP.TooltipTier": "PAM {tier} : {range}",
+            };
+            const tpl = templates[key] ?? key;
+            return Object.entries(data || {}).reduce((s, [k, v]) => s.replace(`{${k}}`, String(v)), tpl);
+        },
+    },
+};
+try {
+    assert.equal(formatMapLabel({ attackCount: 0, penalty: 0 }, false), "PAM : 0");
+    assert.equal(formatMapLabel({ attackCount: 1, penalty: 5 }, true), "P1");
+    assert.deepEqual(getMapDisplayState({ attackCount: 1, penalty: 5 }), {
+        visible: true,
+        core: { text: "PAM : -4 | -5", inline: true, tooltip: "PAM 1 : -4 | -5" },
+        compact: { text: "P1", inline: true, tooltip: "PAM 1 : -4 | -5" },
+    });
+} finally {
+    globalThis.game = prevGame;
+}
