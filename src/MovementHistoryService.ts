@@ -1,5 +1,6 @@
 import { SocketSender } from "./sockets/SocketSender.ts";
 import type { ActorPF2e } from "module-helpers";
+import { translate } from "./i18n.ts";
 
 export class MovementHistoryService {
     // Synchronous local storage for history length to prevent race conditions
@@ -113,12 +114,17 @@ export class MovementHistoryService {
         );
     }
 
+    /** Language-safe check for whether a movement segment counts as a Step. */
+    static isStep(distance: number, cost: number, mode: string, isDifficult: boolean): boolean {
+        return distance === 5 && cost === 1 && !isDifficult && mode === "stride";
+    }
+
     static getMovementLabel(distance: number, cost: number, mode: string, isDifficult: boolean) {
-        if (distance === 5 && cost === 1 && !isDifficult && mode === "stride") {
-            return 'Step';
+        if (MovementHistoryService.isStep(distance, cost, mode, isDifficult)) {
+            return translate("Movement.Step");
         }
         const capitalized = mode.charAt(0).toUpperCase() + mode.slice(1);
-        return `${capitalized}: ${distance}ft`;
+        return translate("Movement.Format", { mode: capitalized, distance });
     }
 
     static getActiveSpeed(actor: ActorPF2e, movementMode: string): number {
@@ -154,8 +160,9 @@ export class MovementHistoryService {
         const cost = Math.ceil(distance / activeSpeed);
         const isDifficult = this.checkDifficultTerrain(token, path);
         const label = this.getMovementLabel(distance, cost, mode, isDifficult);
+        const isStep = this.isStep(distance, cost, mode, isDifficult);
 
-        return { distance, cost, isDifficult, label };
+        return { distance, cost, isDifficult, label, isStep };
     }
 
     static getPathData(actor: ActorPF2e, tokenDoc: any, coordList: any[], mode: string) {
@@ -165,7 +172,8 @@ export class MovementHistoryService {
         const cost = Math.ceil(distance / activeSpeed);
         const isDifficult = this.checkDifficultTerrain(tokenDoc.object, coordList);
         const label = this.getMovementLabel(distance, cost, mode, isDifficult);
+        const isStep = this.isStep(distance, cost, mode, isDifficult);
 
-        return { distance, cost, isDifficult, label };
+        return { distance, cost, isDifficult, label, isStep };
     }
 }

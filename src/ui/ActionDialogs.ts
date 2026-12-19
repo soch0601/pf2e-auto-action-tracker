@@ -1,6 +1,7 @@
 import type { CombatantPF2e } from "module-helpers";
 import { ActionManager } from "../ActionManager.ts";
 import { SummonManager } from "../summons/index.ts";
+import { translate } from "../i18n.ts";
 
 export class ActionDialogs {
     /**
@@ -13,21 +14,21 @@ export class ActionDialogs {
 
         // DialogV2.wait returns the value returned by the button callback
         const reactionSelected = defaultType === "reaction" ? 'selected' : '';
-        const reactionOption = !isMinion ? `<option value="reaction" ${reactionSelected}>Reaction</option>` : '';
+        const reactionOption = !isMinion ? `<option value="reaction" ${reactionSelected}>${translate("UI.Dialog.Reaction")}</option>` : '';
         const result = await (foundry.applications.api.DialogV2 as any).wait({
             window: {
-                title: "Add Manual Action",
+                title: translate("UI.Dialog.AddManualAction"),
                 icon: "fas fa-plus"
             },
             content: `
             <form class="pf2e-action-form">
                 <div class="form-group">
-                    <label>Action Name</label>
+                    <label>${translate("UI.Dialog.ActionName")}</label>
                     <div class="form-fields">
                         <input 
                           type="text" 
                           name="label" 
-                          placeholder="e.g. Heroic Inspiration" 
+                          placeholder="${translate("UI.Dialog.ActionPlaceholder")}" 
                           maxlength="50" 
                           required 
                           autofocus 
@@ -35,13 +36,13 @@ export class ActionDialogs {
                     </div>
                 </div>
                 <div class="form-group">
-                    <label>Cost / Type</label>
+                    <label>${translate("UI.Dialog.CostType")}</label>
                     <div class="form-fields">
                         <select name="costType">
-                            <option value="0">Free Action</option>
-                            <option value="1" ${defaultType === "1" ? 'selected' : ''}>1 Action</option>
-                            <option value="2">2 Actions</option>
-                            <option value="3">3 Actions</option>
+                            <option value="0">${translate("UI.Dialog.FreeAction")}</option>
+                            <option value="1" ${defaultType === "1" ? 'selected' : ''}>${translate("UI.Dialog.OneAction")}</option>
+                            <option value="2">${translate("UI.Dialog.TwoActions")}</option>
+                            <option value="3">${translate("UI.Dialog.ThreeActions")}</option>
                             ${reactionOption}
                         </select>
                     </div>
@@ -50,7 +51,7 @@ export class ActionDialogs {
         `,
             buttons: [{
                 action: "ok",
-                label: "Add Action",
+                label: translate("UI.Dialog.AddButton"),
                 class: "pf2e-upgrade-btn",
                 default: true,
                 callback: (event: Event, button: any) => {
@@ -61,8 +62,8 @@ export class ActionDialogs {
                         return; // Prevents the promise from resolving with data
                     }
 
-                    // Correct V12 way to extract data
-                    const formData = new FormDataExtended(form);
+                    const FormDataExt = (foundry as any).applications?.ux?.FormDataExtended ?? FormDataExtended;
+                    const formData = new FormDataExt(form);
                     return formData.object;
                 }
             }],

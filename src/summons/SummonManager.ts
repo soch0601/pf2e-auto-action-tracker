@@ -3,6 +3,7 @@ import { ActionManager } from "../ActionManager.ts";
 import { getCombatants, isCurrentUserActiveGM } from "../combatantHelpers.ts";
 import type { ActorPF2e } from "module-helpers";
 import type { IVirtualMinionCombatant } from "./types.d.ts";
+import { translate } from "../i18n.ts";
 import {
     MINION_ID_PREFIX,
     getSummonerInfoFromActor,
@@ -509,15 +510,15 @@ export class SummonManager {
         return 0;
     }
 
-    private static getIncapacitatingConditionLabel(actor: any): string | null {
-        const conditions: Array<{ slug: string; label: string }> = [
-            { slug: "paralyzed", label: "Paralyzed" },
-            { slug: "unconscious", label: "Unconscious" },
-            { slug: "petrified", label: "Petrified" }
+    private static getIncapacitatingCondition(actor: any): { slug: string; label: string } | null {
+        const conditions: Array<{ slug: string; key: string }> = [
+            { slug: "paralyzed", key: "System.Paralyzed" },
+            { slug: "unconscious", key: "System.Unconscious" },
+            { slug: "petrified", key: "System.Petrified" }
         ];
         for (const cond of conditions) {
             if (actor?.hasCondition?.(cond.slug) || this.findActorCondition(actor, cond.slug)) {
-                return cond.label;
+                return { slug: cond.slug, label: translate(cond.key) };
             }
         }
         return null;
@@ -525,9 +526,9 @@ export class SummonManager {
 
     private static formatDrainLabel(incapLabel: string | null, stunnedVal: number, slowedVal: number): string {
         if (incapLabel) return incapLabel;
-        if (stunnedVal > 0 && slowedVal > 0) return `Stunned ${stunnedVal} & Slowed ${slowedVal}`;
-        if (stunnedVal > 0) return `Stunned ${stunnedVal}`;
-        return `Slowed ${slowedVal}`;
+        if (stunnedVal > 0 && slowedVal > 0) return translate("System.StunnedSlowed", { stunned: stunnedVal, slowed: slowedVal });
+        if (stunnedVal > 0) return translate("System.StunnedCount", { count: stunnedVal });
+        return translate("System.SlowedCount", { count: slowedVal });
     }
 
     private static async applyMinionActionDrains(
@@ -543,9 +544,9 @@ export class SummonManager {
         const stunnedVal = this.getActorConditionValue(actor, stunnedCondition, "stunned");
         const slowedCondition = this.findActorCondition(actor, "slowed");
         const slowedVal = this.getActorConditionValue(actor, slowedCondition, "slowed");
-        const incapLabel = this.getIncapacitatingConditionLabel(actor);
+        const incap = this.getIncapacitatingCondition(actor);
 
-        const totalDrain = incapLabel ? maxAvailable : Math.max(stunnedVal, slowedVal);
+        const totalDrain = incap ? maxAvailable : Math.max(stunnedVal, slowedVal);
         if (totalDrain > 0) {
             currentLogs.unshift({
                 id: "System",
@@ -555,7 +556,8 @@ export class SummonManager {
                 type: "system",
                 cost: Math.min(totalDrain, maxAvailable),
                 msgId: "System",
-                label: this.formatDrainLabel(incapLabel, stunnedVal, slowedVal),
+                ...(incap ? { slug: incap.slug } : {}),
+                label: this.formatDrainLabel(incap?.label ?? null, stunnedVal, slowedVal),
                 isQuickenedEligible: true,
                 category: "system",
                 linkedMessages: []

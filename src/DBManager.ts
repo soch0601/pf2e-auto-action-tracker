@@ -6,6 +6,7 @@ import { type ActionLogEntry, getEntryCost } from "./ActionLogTypes.ts";
 import { AlertService } from "./chat/AlertService.ts";
 import { SummonManager } from "./summons/index.ts";
 import type { CombatantPF2e } from "module-helpers";
+import { translate } from "./i18n.ts";
 
 export class DBManager {
     /**
@@ -145,13 +146,14 @@ export class DBManager {
         if (overspent.length > 0) {
             const isMinion = SummonManager.isMinion(combatant);
             const isUncommanded = isMinion && SummonManager.getGrantedActions(combatant) === 0;
+            const items = overspent.map(o => o.label).join(', ');
             const reason = isUncommanded
-                ? `Spent actions before being Sustained or Commanded (${overspent.map(o => o.label).join(', ')}).`
-                : `Spent actions that exceeded available slots (${overspent.map(o => o.label).join(', ')}).`;
+                ? translate("Alert.OverspendMinionUncommanded", { items })
+                : translate("Alert.OverspendActions", { items });
             const lastAlert = (c.getFlag(SCOPE, "lastOverspendAlert") as number) || 0;
             if (rawTotalSpent > lastAlert) {
                 const alertActor = SummonManager.getAlertTargetActor(combatant) ?? actor;
-                AlertService.triggerAlert(alertActor, "Economy Alert", `**${c.name || actor.name}**: ${reason}`, 'whisperOverspend');
+                AlertService.triggerAlert(alertActor, translate("Alert.EconomyHeader"), `**${c.name || actor.name}**: ${reason}`, 'whisperOverspend');
             }
             return { lastOverspendAlert: rawTotalSpent };
         }
@@ -174,9 +176,10 @@ export class DBManager {
             const rawReactionSpent = realOverspent.length;
             const lastAlert = (c.getFlag(SCOPE, "lastReactionOverspendAlert") as number) || 0;
             if (rawReactionSpent > lastAlert) {
-                const reason = `Spent reactions that exceeded available slots (${realOverspent.map(o => o.label).join(', ')}).`;
+                const items = realOverspent.map(o => o.label).join(', ');
+                const reason = translate("Alert.OverspendReactions", { items });
                 const alertActor = SummonManager.getAlertTargetActor(combatant) ?? actor;
-                AlertService.triggerAlert(alertActor, "Economy Alert", `**${c.name || actor.name}**: ${reason}`, 'whisperReactionOverspend');
+                AlertService.triggerAlert(alertActor, translate("Alert.EconomyHeader"), `**${c.name || actor.name}**: ${reason}`, 'whisperReactionOverspend');
             }
             return { lastReactionOverspendAlert: rawReactionSpent };
         }

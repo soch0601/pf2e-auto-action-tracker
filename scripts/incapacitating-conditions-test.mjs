@@ -258,4 +258,39 @@ for (const [slug, expectedLabel] of [["unconscious", "Unconscious"], ["petrified
     assert.equal(logs[0].label, expectedLabel);
 }
 
+// 7. Localized condition labels and slug-based restoration
+const prevI18n = globalThis.game.i18n;
+globalThis.game.i18n = {
+    localize: (key) => ({
+        "PF2E_ACTION_TRACKER.System.Unconscious": "Inconscient",
+        "PF2E_ACTION_TRACKER.System.Petrified": "Pétrifié",
+        "PF2E_ACTION_TRACKER.System.Paralyzed": "Paralysé",
+        "PF2E_ACTION_TRACKER.System.Stunned": "Étourdi",
+    }[key] ?? key),
+    format: (key, data) => {
+        if (key === "PF2E_ACTION_TRACKER.System.ReactionLost") {
+            return `${data.condition} : Réaction perdue`;
+        }
+        return key;
+    },
+};
+try {
+    const heroFr = makeCombatant({ id: "c-fr", name: "Héros", actorId: "a-fr" });
+    globalThis.game.combat.combatants = [heroFr];
+    heroFr.addCondition("unconscious");
+
+    await ActionManager.handleStartOfTurn(heroFr);
+    const stateFr = getRemainingCounts(heroFr);
+    assert.ok(stateFr.log.some(e => e.slug === "unconscious" && e.label === "Inconscient" && e.cost === 3));
+    assert.ok(stateFr.log.some(e => e.label === "Inconscient : Réaction perdue" && e.cost === 1));
+
+    heroFr.removeCondition("unconscious");
+    await ActionManager.handleConditionChange(heroFr);
+    const restoredFr = getRemainingCounts(heroFr);
+    assert.equal(restoredFr.actions, 3, "Localized unconscious drain restores all 3 actions by slug");
+    assert.equal(restoredFr.reactions, 1, "Localized reaction drain restores by slug");
+} finally {
+    globalThis.game.i18n = prevI18n;
+}
+
 console.log("All incapacitating conditions tests passed!");

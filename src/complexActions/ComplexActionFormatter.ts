@@ -1,6 +1,7 @@
 import { ComplexActionRegistry } from "./ComplexActionRegistry.ts";
-import type { ActiveActivityState, LeafState, GroupNode, ActionNode, OperatorNode } from "./types.d.ts";
+import type { ActiveActivityState, LeafState, GroupNode, ActionNode, OperatorNode, SpecialActivity } from "./types.d.ts";
 import { ComplexActionEngine } from "./ComplexActionEngine.ts";
+import { translate } from "../i18n.ts";
 
 export class ComplexActionFormatter {
 
@@ -8,7 +9,11 @@ export class ComplexActionFormatter {
         const definition = ComplexActionRegistry.get(state.activitySlug);
         if (!definition) return "Unknown Activity";
 
-        if (state.completedBy) return `${definition.name} - Complete`;
+        const activityName = ComplexActionFormatter._getActivityName(definition);
+
+        if (state.completedBy) {
+            return translate("ComplexActions.Status.Complete", { activity: activityName });
+        }
 
         // Format top-level childActions
         const topLevelActiveChildren: { index: number; lines: string[] }[] = [];
@@ -27,7 +32,7 @@ export class ComplexActionFormatter {
                 if (i > 0) {
                     const prevIdx = topLevelActiveChildren[i - 1].index;
                     const currIdx = topLevelActiveChildren[i].index;
-                    let foundOp = 'AND';
+                    let foundOp: "AND" | "OR" | "THEN" | "XOR" = 'AND';
                     const opNode = definition.childActions.find((v, index) =>
                         v.type === 'OPERATOR' && index > prevIdx && index < currIdx
                     );
@@ -38,23 +43,44 @@ export class ComplexActionFormatter {
                         if (generalOp && generalOp.type === 'OPERATOR') foundOp = generalOp.value;
                     }
 
-                    let opText = '&nbsp;&nbsp;&nbsp;&nbsp;<small><i>and</i></small>';
-                    if (foundOp === 'THEN') opText = '&nbsp;&nbsp;&nbsp;&nbsp;<small><i>then</i></small>';
-                    else if (foundOp === 'OR' || foundOp === 'XOR') opText = '&nbsp;&nbsp;&nbsp;&nbsp;<small><i>or</i></small>';
+                    const connectorType = (foundOp === 'THEN') ? 'Then' : (foundOp === 'OR' || foundOp === 'XOR') ? 'Or' : 'And';
+                    const connectorText = translate(`ComplexActions.Connectors.${connectorType}`);
 
+                    const opText = `&nbsp;&nbsp;&nbsp;&nbsp;<small><i>${connectorText}</i></small>`;
                     topLevelLines.push(opText);
                 }
                 topLevelLines.push(...topLevelActiveChildren[i].lines);
             }
 
             const goalText = topLevelLines.map(line => (line.startsWith(" ") || line.startsWith("&nbsp;")) ? `\n${line}` : `\n• ${line}`).join("");
-            return `${definition.name} - Waiting for:${goalText}`;
+            return translate("ComplexActions.Status.WaitingFor", { activity: activityName, requirements: goalText });
         }
 
         if (ComplexActionEngine.canComplete(state)) {
-            return `${definition.name} - Ready to Finish (or continue)`;
+            return translate("ComplexActions.Status.ReadyToFinish", { activity: activityName });
         }
 
+        return activityName;
+    }
+
+    private static _getActivityName(definition: SpecialActivity): string {
+        const slug = definition.slug;
+
+        // 1. Check if the active PF2e system has a localized action key
+        // Most base actions are mapped under PF2E.Actions.<PascalCase> or Action.<slug>
+        const pascalSlug = slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('');
+        const systemActionKey = `PF2E.Actions.${pascalSlug}`;
+        if (typeof game !== 'undefined' && (game as any)?.i18n?.has(systemActionKey)) {
+            return (game as any).i18n.localize(systemActionKey);
+        }
+
+        // 2. Module override check (in case you want custom overrides in your own json)
+        const moduleKey = `PF2E_ACTION_TRACKER.Activities.${slug}`;
+        if (typeof game !== 'undefined' && (game as any)?.i18n?.has(moduleKey)) {
+            return (game as any).i18n.localize(moduleKey);
+        }
+
+        // 3. Fallback to definition.name from library.ts
         return definition.name;
     }
 
@@ -68,11 +94,11 @@ export class ComplexActionFormatter {
                 if (isLeafDone) {
                     const remaining = leaf.maxOccurrences - leaf.childActions.length;
                     if (remaining > 0) {
-                        let goalLabel = `(Optional) ${actionName}`;
+                        let goalLabel = translate("ComplexActions.Modifiers.Optional", { action: actionName });
                         if (leaf.maxOccurrences > 10) {
-                            goalLabel += ` (Repeatable)`;
+                            goalLabel = translate("ComplexActions.Modifiers.Repeatable", { action: goalLabel });
                         } else if (remaining > 1) {
-                            goalLabel += ` (up to ${remaining} more)`;
+                            goalLabel = translate("ComplexActions.Modifiers.UpToMore", { action: goalLabel, count: remaining });
                         }
                         return goalLabel;
                     }
@@ -114,10 +140,9 @@ export class ComplexActionFormatter {
 
             const opNode = n.value.find((v: any) => v.type === 'OPERATOR');
             const foundOp = opNode ? opNode.value : 'AND';
-            const connector = (foundOp === 'AND' || foundOp === 'THEN') ? 'and' : 'or';
+            const connectorType: "and" | "or" | "then" = (foundOp === 'AND') ? 'and' : (foundOp === 'THEN') ? 'then' : 'or';
 
-            const joined = ComplexActionFormatter._joinWithOxford(uniqueStrings, connector);
-            return joined;
+            return ComplexActionFormatter._formatConjunction(uniqueStrings, connectorType);
         }
         return "";
     }
@@ -167,11 +192,11 @@ export class ComplexActionFormatter {
             if (isLeafDone) {
                 const remaining = leaf.maxOccurrences - leaf.childActions.length;
                 if (remaining > 0) {
-                    let goalLabel = `(Optional) ${actionName}`;
+                    let goalLabel = translate("ComplexActions.Modifiers.Optional", { action: actionName });
                     if (leaf.maxOccurrences > 10) {
-                        goalLabel += ` (Repeatable)`;
+                        goalLabel = translate("ComplexActions.Modifiers.Repeatable", { action: goalLabel });
                     } else if (remaining > 1) {
-                        goalLabel += ` (up to ${remaining} more)`;
+                        goalLabel = translate("ComplexActions.Modifiers.UpToMore", { action: goalLabel, count: remaining });
                     }
                     return [goalLabel];
                 }
@@ -198,7 +223,7 @@ export class ComplexActionFormatter {
 
             if (node.name) {
                 const isOptional = ComplexActionFormatter._isGroupOptional(node, path, state);
-                const header = isOptional ? `(Optional) ${node.name}` : node.name;
+                const header = isOptional ? translate("ComplexActions.Modifiers.Optional", { action: node.name }) : node.name;
 
                 let optionsStr = ComplexActionFormatter._getGroupOptionsString(node, path, state);
                 if (!optionsStr) return [];
@@ -210,7 +235,7 @@ export class ComplexActionFormatter {
             let optionsStr = ComplexActionFormatter._getGroupOptionsString(node, path, state);
             if (optionsStr) {
                 const isOptional = ComplexActionFormatter._isGroupOptional(node, path, state);
-                const resultStr = isOptional ? `(Optional) ${optionsStr}` : optionsStr;
+                const resultStr = isOptional ? translate("ComplexActions.Modifiers.Optional", { action: optionsStr }) : optionsStr;
                 return [resultStr];
             }
 
@@ -232,7 +257,7 @@ export class ComplexActionFormatter {
                 if (i > 0) {
                     const prevIdx = activeChildren[i - 1].index;
                     const currIdx = activeChildren[i].index;
-                    let foundOp = 'AND';
+                    let foundOp: "AND" | "OR" | "THEN" | "XOR" = 'AND';
                     const opNode = node.value.find((v: any, index: number) =>
                         v.type === 'OPERATOR' && index > prevIdx && index < currIdx
                     );
@@ -243,10 +268,10 @@ export class ComplexActionFormatter {
                         if (generalOp) foundOp = generalOp.value;
                     }
 
-                    let opText = '&nbsp;&nbsp;&nbsp;&nbsp;<small><i>and</i></small>';
-                    if (foundOp === 'THEN') opText = '&nbsp;&nbsp;&nbsp;&nbsp;<small><i>then</i></small>';
-                    else if (foundOp === 'OR' || foundOp === 'XOR') opText = '&nbsp;&nbsp;&nbsp;&nbsp;<small><i>or</i></small>';
+                    const connectorType = (foundOp === 'THEN') ? 'Then' : (foundOp === 'OR' || foundOp === 'XOR') ? 'Or' : 'And';
+                    const connectorText = translate(`ComplexActions.Connectors.${connectorType}`);
 
+                    const opText = `&nbsp;&nbsp;&nbsp;&nbsp;<small><i>${connectorText}</i></small>`;
                     resultLines.push(opText);
                 }
                 resultLines.push(...activeChildren[i].lines);
@@ -259,19 +284,29 @@ export class ComplexActionFormatter {
 
     private static _getActionName(leaf: LeafState, state?: ActiveActivityState): string {
         const key = leaf.subtype || leaf.type;
-        const i18nKey = `PF2E_ACTION_TRACKER.Actions.${key}`;
 
         let baseName: string;
-        if (typeof game !== 'undefined' && (game as any).i18n && (game as any).i18n.has(i18nKey)) {
-            baseName = (game as any).i18n.localize(i18nKey);
+
+        // 1. Direct PF2e system action string lookup (e.g., PF2E.Action.Stride -> "Stride")
+        const pascalKey = key.split(/[-_ ]+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join('');
+        const systemActionKey = `PF2E.Action.${pascalKey}`;
+        if (typeof game !== 'undefined' && (game as any)?.i18n?.has(systemActionKey)) {
+            baseName = (game as any).i18n.localize(systemActionKey);
         } else {
-            const definition = ComplexActionRegistry.get(key);
-            if (definition) {
-                baseName = definition.name;
+            // 2. Module custom sub-action dictionary fallback
+            const moduleKey = `PF2E_ACTION_TRACKER.Actions.${key}`;
+            if (typeof game !== 'undefined' && (game as any)?.i18n?.has(moduleKey)) {
+                baseName = (game as any).i18n.localize(moduleKey);
             } else {
-                baseName = key.split(/[-_ ]+/)
-                    .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-                    .join(' ');
+                // 3. Engine definition or slug fallback
+                const definition = ComplexActionRegistry.get(key);
+                if (definition) {
+                    baseName = ComplexActionFormatter._getActivityName(definition);
+                } else {
+                    baseName = key.split(/[-_ ]+/)
+                        .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+                        .join(' ');
+                }
             }
         }
 
@@ -295,23 +330,26 @@ export class ComplexActionFormatter {
         return `${baseName}: ${roleName}`;
     }
 
-    private static _joinWithOxford(items: string[], connector: 'or' | 'and'): string {
+    private static _formatConjunction(items: string[], connector: "and" | "or" | "then"): string {
         if (items.length === 0) return '';
         if (items.length === 1) return items[0];
+
+        const connectorKey = connector === "then" ? "Then" : connector === "or" ? "Or" : "And";
+        const connectorWord = translate(`ComplexActions.Connectors.${connectorKey}`);
 
         // Detect if any item in the list contains a comma itself
         const hasCommas = items.some(item => item.includes(','));
 
         if (items.length === 2) {
             const separator = hasCommas ? ';' : '';
-            return `${items[0]}${separator} ${connector} ${items[1]}`;
+            return `${items[0]}${separator} ${connectorWord} ${items[1]}`;
         }
 
         const last = items[items.length - 1];
         const separator = hasCommas ? '; ' : ', ';
         const finalSeparator = hasCommas ? ';' : ',';
         const initials = items.slice(0, -1).join(separator);
-        return `${initials}${finalSeparator} ${connector} ${last}`;
+        return `${initials}${finalSeparator} ${connectorWord} ${last}`;
     }
 }
 

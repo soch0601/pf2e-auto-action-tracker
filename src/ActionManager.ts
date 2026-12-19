@@ -16,6 +16,10 @@ import { ChatMessageService } from "./chat/ChatMessageService.ts";
 import { SustainReminderService } from "./chat/SustainReminderService.ts";
 import { SocketSender } from "./sockets/SocketSender.ts";
 import { SummonManager } from "./summons/index.ts";
+import { translate } from "./i18n.ts";
+
+// Language-safe identifier for the system entry that drains reactions (stunned/paralyzed/etc.).
+export const REACTION_LOST_SLUG = "reaction-lost";
 
 export class ActionManager {
     private static writeQueues = new Map<string, Promise<any>>();
@@ -431,6 +435,9 @@ export class ActionManager {
                 };
             }
             action.ComplexActionState = newSequence;
+            if (action.baseCost === undefined && typeof action.cost === "number") {
+                action.baseCost = action.cost;
+            }
             action.label = ComplexActionFormatter.toString(newSequence);
             logInfo(`ActionManager | Started new ComplexActionState for "${incomingSlug}" (parentMessageId: ${action.msgId})`);
         }
@@ -473,6 +480,7 @@ export class ActionManager {
                 if (overrideCost !== undefined) {
                     logInfo(`ActionManager | Applying overrideParentCost=${overrideCost} to "${openEntry.ComplexActionState.activitySlug}"`);
                     openEntry.cost = overrideCost;
+                    openEntry.actionCount = Math.min(3, Math.max(1, overrideCost)) as 1 | 2 | 3;
                 }
 
                 await DBManager.updateLogs(combatant, currentLog, false);
@@ -492,7 +500,12 @@ export class ActionManager {
                     `ActionManager | Sequence Broken! Incoming action "${incomingSlug}" (cost > 0) was NOT claimed by "${openEntry.ComplexActionState.activitySlug}" and activity is not yet satisfied.`
                 );
                 openEntry.ComplexActionState = ComplexActionEngine.complete(openEntry.ComplexActionState, action.msgId);
-                AlertService.triggerAlert(c.actor, "Sequence Broken", `Cancelled ${openEntry.label}.`, 'whisperComplexAction');
+                AlertService.triggerAlert(
+                    c.actor,
+                    translate("Alert.SequenceBrokenHeader"),
+                    translate("Alert.SequenceCancelled", { label: openEntry.label }),
+                    'whisperComplexAction'
+                );
                 // Sequence broken, reset history
                 if (tokenId) MovementHistoryService.resetCapturedHistory(tokenId);
             } else {
@@ -574,8 +587,8 @@ export class ActionManager {
 
                 AlertService.triggerAlert(
                     c.actor,
-                    "Sequence Broken",
-                    `Action limits exceeded for ${parentEntry.slug}. Item separated.`,
+                    translate("Alert.SequenceBrokenHeader"),
+                    translate("Alert.SequenceLimitsExceeded", { name: parentEntry.slug || "" }),
                     'whisperComplexAction'
                 );
             } else {
@@ -680,7 +693,11 @@ export class ActionManager {
             if (parent && parent.ComplexActionState) {
                 parent.ComplexActionState = ComplexActionEngine.remove(parent.ComplexActionState, msgId);
                 parent.label = ComplexActionFormatter.toString(parent.ComplexActionState);
-                parent.cost = ComplexActionEngine.getOverrideCost(parent.ComplexActionState) ?? parent.cost;
+                const nextCost = ComplexActionEngine.getOverrideCost(parent.ComplexActionState) ?? parent.baseCost ?? parent.cost;
+                parent.cost = nextCost;
+                if (typeof nextCost === 'number') {
+                    parent.actionCount = nextCost <= 0 ? 0 : Math.min(3, Math.max(1, nextCost)) as 1 | 2 | 3;
+                }
 
                 // If the parent was completed by this message, it's already handled by the UNLOCK logic below
                 // but we also need to ensure the parent's cost/label are updated in the log.
@@ -734,16 +751,19 @@ export class ActionManager {
                         .filter(m => m.type === "applied-damage");
 
                     if (damageApps.length > 0 || childDamageApps.length > 0) {
-                        cleanups.push("Damage Applications (revert damage on target sheets)");
+                        const undoDamageApplicationMsg = translate("Undo.DamageApplications");
+                        cleanups.push(undoDamageApplicationMsg);
                     }
 
                     // Spell slots
                     if (entry.spellSlot) {
-                        cleanups.push(`Spell Slots (Rank ${entry.spellSlot.rank} slot for "${entry.label}")`);
+                        const undoSpellSlotMsg = translate("Undo.SpellSlot", { rank: entry.spellSlot.rank, label: entry.label });
+                        cleanups.push(undoSpellSlotMsg);
                     }
                     for (const child of children) {
                         if (child.spellSlot) {
-                            cleanups.push(`Spell Slots (Rank ${child.spellSlot.rank} slot for "${child.label}")`);
+                            const undoSpellSlotMsg = translate("Undo.SpellSlot", { rank: child.spellSlot.rank, label: child.label })
+                            cleanups.push(undoSpellSlotMsg);
                         }
                     }
 
@@ -755,18 +775,21 @@ export class ActionManager {
                         u.itemUsage.itemData !== undefined
                     );
                     if (hasItemUsage(entry)) {
-                        cleanups.push(`Item Consumption (Quantity/Uses for "${entry.label}")`);
+                        const undoItemUsageMsg = translate("Undo.ItemUsage", { label: entry.label });
+                        cleanups.push(undoItemUsageMsg);
                     }
                     for (const child of children) {
                         if (hasItemUsage(child)) {
-                            cleanups.push(`Item Consumption (Quantity/Uses for "${child.label}")`);
+                            const undoItemUsageMsg = translate("Undo.ItemUsage", { label: child.label });
+                            cleanups.push(undoItemUsageMsg);
                         }
                     }
 
                     // Hero Points
                     const hasSpentHeroPoint = entry.spentHeroPoint || children.some(c => c.spentHeroPoint);
                     if (hasSpentHeroPoint) {
-                        cleanups.push("Hero Points spent");
+                        const undoHeroPointsMsg = translate("Undo.HeroPoints");
+                        cleanups.push(undoHeroPointsMsg);
                     }
 
                     if (cleanups.length > 0 && SettingsManager.get("whisperUndoCleanup")) {
@@ -775,10 +798,12 @@ export class ActionManager {
                         );
                         if (gmUserIds.length > 0) {
                             const cleanupList = cleanups.map(c => `<li>${c}</li>`).join("");
+                            const undoManualHeader = translate("Undo.ManualHeader");
+                            const undoManualBody = translate("Undo.ManualBody", { label: entry.label });
                             const whisperContent = `
                             <div class="pf2e-auto-action-tracker-alert">
-                                <strong>Manual Reversion Suggested:</strong>
-                                <p>Action <strong>${entry.label}</strong> was removed on the tracker. Since Enhanced Undo is disabled, you should consider manually reverting or cleaning up:</p>
+                                <strong>${undoManualHeader}</strong>
+                                <p>${undoManualBody}</p>
                                 <ul>${cleanupList}</ul>
                             </div>
                         `;
@@ -989,16 +1014,16 @@ export class ActionManager {
     }
 
 
-    private static readonly INCAPACITATING_CONDITIONS: ReadonlyArray<{ slug: string; label: string }> = [
-        { slug: "paralyzed", label: "Paralyzed" },
-        { slug: "unconscious", label: "Unconscious" },
-        { slug: "petrified", label: "Petrified" }
+    private static readonly INCAPACITATING_CONDITIONS: ReadonlyArray<{ slug: string; key: string }> = [
+        { slug: "paralyzed", key: "System.Paralyzed" },
+        { slug: "unconscious", key: "System.Unconscious" },
+        { slug: "petrified", key: "System.Petrified" }
     ];
 
-    private static getIncapacitatingConditionLabel(actor: any): string | null {
+    private static getIncapacitatingCondition(actor: any): { slug: string; label: string } | null {
         if (!actor?.hasCondition) return null;
         for (const cond of this.INCAPACITATING_CONDITIONS) {
-            if (actor.hasCondition(cond.slug)) return cond.label;
+            if (actor.hasCondition(cond.slug)) return { slug: cond.slug, label: translate(cond.key) };
         }
         return null;
     }
@@ -1006,7 +1031,7 @@ export class ActionManager {
     private static isIncapacitatingDrainEntry(entry: ActionLogEntry): boolean {
         return entry.type === 'system'
             && entry.category === 'system'
-            && this.INCAPACITATING_CONDITIONS.some(c => c.label === entry.label);
+            && this.INCAPACITATING_CONDITIONS.some(c => entry.slug === c.slug || entry.label === translate(c.key));
     }
 
     /**
@@ -1016,7 +1041,7 @@ export class ActionManager {
         const actor = (combatant as any).actor!;
         const stunnedVal = ActorManager.getConditionValue(actor, "stunned");
         const slowedVal = ActorManager.getConditionValue(actor, "slowed");
-        const incapLabel = this.getIncapacitatingConditionLabel(actor);
+        const incap = this.getIncapacitatingCondition(actor);
         const maxActions = ActorManager.getMaxActions(combatant, quickenedOverride);
 
         const logEntries: ActionLogEntry[] = [];
@@ -1024,22 +1049,42 @@ export class ActionManager {
         let reactionsSpent = 0;
 
         // Action Drain
-        const totalDrain = incapLabel ? maxActions : Math.max(stunnedVal, slowedVal);
+        const totalDrain = incap ? maxActions : Math.max(stunnedVal, slowedVal);
         if (totalDrain > 0) {
             actionsSpent = Math.min(totalDrain, maxActions);
-            const label = incapLabel ?? (
-                (stunnedVal > 0 && slowedVal > 0) ? `Stunned ${stunnedVal} & Slowed ${slowedVal}` :
-                    (stunnedVal > 0 ? `Stunned ${stunnedVal}` : `Slowed ${slowedVal}`)
+            const label = incap?.label ?? (
+                (stunnedVal > 0 && slowedVal > 0) ? translate("System.StunnedSlowed", { stunned: stunnedVal, slowed: slowedVal }) :
+                    (stunnedVal > 0 ? translate("System.StunnedCount", { count: stunnedVal }) : translate("System.SlowedCount", { count: slowedVal }))
             );
 
-            logEntries.push({ type: 'system', cost: actionsSpent, msgId: "System", label, isQuickenedEligible: true, category: "system", linkedMessages: [] });
+            logEntries.push({
+                type: 'system',
+                cost: actionsSpent,
+                msgId: "System",
+                ...(incap ? { slug: incap.slug } : {}),
+                label,
+                isQuickenedEligible: true,
+                category: "system",
+                linkedMessages: []
+            });
         }
 
         // Reaction Drain
-        if (incapLabel || stunnedVal > maxActions) {
+        if (incap || stunnedVal > maxActions) {
             reactionsSpent = ActorManager.getSlots(combatant, 'reaction').length;
             if (reactionsSpent > 0) {
-                logEntries.push({ type: 'reaction', cost: reactionsSpent, msgId: "System", label: `${incapLabel ?? 'Stunned'}: Reaction Lost`, isQuickenedEligible: false, category: "system", linkedMessages: [] });
+                const conditionLabel = incap?.label ?? translate("System.Stunned");
+                const reactionLostLabel = translate("System.ReactionLost", { condition: conditionLabel });
+                logEntries.push({
+                    type: 'reaction',
+                    cost: reactionsSpent,
+                    msgId: "System",
+                    slug: REACTION_LOST_SLUG,
+                    label: reactionLostLabel,
+                    isQuickenedEligible: false,
+                    category: "system",
+                    linkedMessages: []
+                });
             }
         }
 
@@ -1055,16 +1100,18 @@ export class ActionManager {
         if (!actor) return;
 
         const stunnedVal = ActorManager.getConditionValue(actor, "stunned");
-        const incapLabel = this.getIncapacitatingConditionLabel(actor);
+        const incap = this.getIncapacitatingCondition(actor);
 
         let log = [...DBManager.getLog(combatant)];
         let changed = false;
 
         // 1. Reaction Drain / Restore
-        const reactionDrainIndex = log.findIndex(e => e.type === 'reaction' && e.category === 'system' && e.label.includes('Reaction Lost'));
+        const reactionDrainIndex = log.findIndex(e => e.type === 'reaction' && e.category === 'system' &&
+            (e.slug === REACTION_LOST_SLUG || (!e.slug && e.label?.includes('Reaction Lost'))));
         const maxReactions = ActorManager.getSlots(combatant, 'reaction').length;
-        const needsReactionDrain = (Boolean(incapLabel) || stunnedVal > 0) && maxReactions > 0;
-        const expectedReactionLabel = `${incapLabel ?? 'Stunned'}: Reaction Lost`;
+        const needsReactionDrain = (Boolean(incap) || stunnedVal > 0) && maxReactions > 0;
+        const conditionLabel = incap?.label ?? translate("System.Stunned");
+        const expectedReactionLabel = translate("System.ReactionLost", { condition: conditionLabel });
 
         if (needsReactionDrain && reactionDrainIndex === -1) {
             const remainingReactions = ActorManager.allocateSlots(combatant, log, 'reaction').slots.filter(s => !s.spentBy).length;
@@ -1077,6 +1124,7 @@ export class ActionManager {
                     type: 'reaction',
                     cost: remainingReactions,
                     msgId: "System",
+                    slug: REACTION_LOST_SLUG,
                     label: expectedReactionLabel,
                     isQuickenedEligible: false,
                     category: "system",
@@ -1085,7 +1133,7 @@ export class ActionManager {
                 changed = true;
             }
         } else if (needsReactionDrain && reactionDrainIndex !== -1 && log[reactionDrainIndex].label !== expectedReactionLabel) {
-            log[reactionDrainIndex] = { ...log[reactionDrainIndex], label: expectedReactionLabel };
+            log[reactionDrainIndex] = { ...log[reactionDrainIndex], slug: REACTION_LOST_SLUG, label: expectedReactionLabel };
             changed = true;
         } else if (!needsReactionDrain && reactionDrainIndex !== -1) {
             log.splice(reactionDrainIndex, 1);
@@ -1094,7 +1142,7 @@ export class ActionManager {
 
         // 2. Current Action Drain / Restore (Paralyzed, Unconscious, Petrified)
         const actionDrainIndex = log.findIndex(e => this.isIncapacitatingDrainEntry(e));
-        if (incapLabel) {
+        if (incap) {
             if (actionDrainIndex === -1) {
                 const remainingActions = ActorManager.allocateSlots(combatant, log, 'action').slots.filter(s => !s.spentBy).length;
                 if (remainingActions > 0) {
@@ -1106,15 +1154,16 @@ export class ActionManager {
                         type: 'system',
                         cost: remainingActions,
                         msgId: "System",
-                        label: incapLabel,
+                        slug: incap.slug,
+                        label: incap.label,
                         isQuickenedEligible: true,
                         category: "system",
                         linkedMessages: []
                     });
                     changed = true;
                 }
-            } else if (log[actionDrainIndex].label !== incapLabel) {
-                log[actionDrainIndex] = { ...log[actionDrainIndex], label: incapLabel };
+            } else if (log[actionDrainIndex].label !== incap.label || log[actionDrainIndex].slug !== incap.slug) {
+                log[actionDrainIndex] = { ...log[actionDrainIndex], slug: incap.slug, label: incap.label };
                 changed = true;
             }
         } else if (actionDrainIndex !== -1) {
@@ -1140,7 +1189,12 @@ export class ActionManager {
         if (max > 0 && spent < max) {
             const diff = max - spent;
             const alertActor = SummonManager.getAlertTargetActor(combatant) ?? actor;
-            AlertService.triggerAlert(alertActor, "Economy", `**${c.name || actor.name}** ended turn with **${diff}** actions/bonus actions remaining.`, 'whisperUnderspend');
+            AlertService.triggerAlert(
+                alertActor,
+                translate("Alert.EconomyHeader"),
+                translate("Alert.Underspend", { name: c.name || actor.name, count: diff }),
+                'whisperUnderspend'
+            );
         }
     }
 

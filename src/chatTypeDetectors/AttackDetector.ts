@@ -1,6 +1,7 @@
 import { getCostFromMsgFlavor, getIsReaction, getLabelFromMsgFlavor, getSlugFromMsgFlavor } from "./detectorUtilities.ts";
 import type { IActionDetector, IActionDetails } from "./IActionDetector.ts";
 import { logInfo } from "../logger.ts";
+import { translate } from "../i18n.ts";
 
 export class AttackDetector {
 
@@ -40,7 +41,7 @@ export class AttackDetector {
         return {
             cost: finalCost,
             slug,
-            label: flags.context?.title || message.item?.name || getLabelFromMsgFlavor(htmlPool) || "Attack",
+            label: flags.context?.title || message.item?.name || getLabelFromMsgFlavor(htmlPool) || translate("Detector.Attack"),
             isReaction,
             isMapRelevant: true,
             isQuickenedEligible: isStrike,

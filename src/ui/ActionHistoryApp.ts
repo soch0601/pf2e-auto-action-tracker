@@ -10,6 +10,7 @@ import { findCombatantById } from "../foundryCompat.ts";
 import { ChatMessageService } from "../chat/ChatMessageService.ts";
 import { SummonManager } from "../summons/index.ts";
 import { SettingsManager } from "../SettingsManager.ts";
+import { translate } from "../i18n.ts";
 
 class FallbackApplicationV2 {
     render(_options?: any): any { return this; }
@@ -243,13 +244,13 @@ export class ActionHistoryApp extends ApplicationV2Base {
             Boolean(combatant.actor?.isOwner);
 
         if (!canUndo) {
-            (globalThis as any).ui?.notifications?.warn?.("Permission denied.");
+            (globalThis as any).ui?.notifications?.warn?.(translate("UI.Notify.PermissionDenied"));
             return;
         }
 
         const entry = ActionManager.getActionById(combatant, msgId);
         if (entry?.type === "system" && !isGM) {
-            (globalThis as any).ui?.notifications?.warn?.("Only GMs can undo system-drains.");
+            (globalThis as any).ui?.notifications?.warn?.(translate("UI.Notify.SystemUndoGMOnly"));
             return;
         }
 

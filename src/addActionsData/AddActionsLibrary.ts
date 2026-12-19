@@ -1,36 +1,37 @@
 import type { ExtraSlotDefinition } from "./types.d.ts";
+import { translate } from "../i18n.ts";
 
 export const AddActionsLibrary: Record<string, ExtraSlotDefinition> = {
     "quickened": {
-        name: "Quickened",
+        get name() { return translate("Slots.Quickened"); },
         slug: "quickened",
         type: "action",
         grants: 1,
         allowedSlugs: ["strike", "stride", "step", "interact", "sustain-a-spell"]
     },
     "tactical-reflexes": {
-        name: "Tactical Reflexes",
+        get name() { return translate("Slots.TacticalReflexes"); },
         slug: "tactical-reflexes",
         type: "reaction",
         grants: 1,
         allowedSlugs: ["reactive-strike"]
     },
     "combat-reflexes": {
-        name: "Combat Reflexes",
+        get name() { return translate("Slots.CombatReflexes"); },
         slug: "combat-reflexes",
         type: "reaction",
         grants: 1,
         allowedSlugs: ["reactive-strike"]
     },
     "divine-reflexes": {
-        name: "Divine Reflexes",
+        get name() { return translate("Slots.DivineReflexes"); },
         slug: "divine-reflexes",
         type: "reaction",
         grants: 1,
         allowedSlugs: ["retributive-strike", "glimpse-of-redemption", "liberating-step", "iron-command", "selfish-shield", "destructive-vengeance"]
     },
     "esoteric-reflexes": {
-        name: "Esoteric Reflexes",
+        get name() { return translate("Slots.EsotericReflexes"); },
         slug: "esoteric-reflexes",
         type: "reaction",
         grants: 1,

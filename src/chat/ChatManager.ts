@@ -181,8 +181,10 @@ export class ChatManager {
             await ActionManager.editAction(combatant, message.id, update);
         } else {
             // 1. Determine if it is a reaction based on the parser OR the turn state
+            // Explicit free actions (isReaction=false, cost=0) remain 'action' even out of turn.
             const isActiveTurn = SummonManager.isActiveTurnForCombatant((game as any).combat, combatant);
-            const type = (data.isReaction || !isActiveTurn) ? 'reaction' : 'action';
+            const isExplicitFreeAction = !data.isReaction && data.cost === 0;
+            const type = (data.isReaction || (!isActiveTurn && !isExplicitFreeAction)) ? 'reaction' : 'action';
 
             // 2. Add the action
             await ActionManager.addAction(combatant, {
@@ -191,6 +193,7 @@ export class ChatManager {
                 label: data.label,
                 type: type,
                 slug: data.slug,
+                ...(data.skillSlug ? { skillSlug: data.skillSlug } : {}),
                 isQuickenedEligible,
                 ...mapMetadata,
                 category: data.category,
@@ -409,7 +412,8 @@ export class ChatManager {
                     isMapRelevant: details.isMapRelevant,
                     mapProfile: details.mapProfile,
                     rank: details.rank,
-                    isQuickenedEligible: details.isQuickenedEligible
+                    isQuickenedEligible: details.isQuickenedEligible,
+                    ...(details.skillSlug ? { skillSlug: details.skillSlug } : {})
                 };
             } else {
                 logInfo(`ChatManager | [${Detector.id}] -> isType=false`);

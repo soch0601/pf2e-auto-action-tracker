@@ -1,5 +1,6 @@
 import type { IActionDetector } from './IActionDetector.ts';
 import { SCOPE } from '../globals.ts';
+import { translate } from '../i18n.ts';
 
 export class SustainDetector {
 
@@ -53,7 +54,7 @@ export class SustainDetector {
             flags.casting?.embeddedSpell?.name ||
             message.item?.name ||
             (originUuid ? (fromUuidSync(originUuid) as any)?.name : null) ||
-            "Action";
+            translate("Detector.Action");
 
         const minionTokenId = customFlags.sustainedMinionTokenId;
 

@@ -5,6 +5,7 @@ import { AddActionsLibrary } from "./addActionsData/AddActionsLibrary.ts";
 import type { ActionSlot } from "./addActionsData/types.d.ts";
 import { SummonManager } from "./summons/index.ts";
 import { MovementHistoryService } from "./MovementHistoryService.ts";
+import { translate } from "./i18n.ts";
 
 interface TurnSnapshot {
     isQuickened: boolean;
@@ -186,9 +187,9 @@ export class ActorManager {
                 !SummonManager.isMinionCommanded(combatant);
             for (let i = 0; i < maxBase; i++) {
                 if (grantedRestriction === "stride") {
-                    slots.push({ isBase: true, type: 'action', restrictionLabel: 'Stride' });
+                    slots.push({ isBase: true, type: 'action', restrictionLabel: translate("Minion.RestrictionStride") });
                 } else if (isUncommandedMature) {
-                    slots.push({ isBase: true, type: 'action', restrictionLabel: 'Stride or Strike' });
+                    slots.push({ isBase: true, type: 'action', restrictionLabel: translate("Minion.RestrictionStrideOrStrike") });
                 } else {
                     slots.push({ isBase: true, type: 'action' });
                 }

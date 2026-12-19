@@ -16,6 +16,7 @@ import { TrackerPipRenderer } from "./TrackerPipRenderer.ts";
 import { ActionTrackerEvents } from "./ActionTrackerEvents.ts";
 import { SettingsManager } from "../SettingsManager.ts";
 import { SummonManager, isTokenCurrentlyMount, type VirtualMinionCombatant } from "../summons/index.ts";
+import { translate } from "../i18n.ts";
 
 function canReuseTrackerRender(
     existingRenderKey: string | undefined,
@@ -237,10 +238,10 @@ export class CombatUIManager {
     private static getLockedPipTooltip(combatant: CombatantPF2e, isMinion: boolean): string | undefined {
         if (!isMinion) return undefined;
         if (SummonManager.getGrantedRestriction(combatant) === "stride") {
-            return "Action Expired — Cavalier's Charge finished";
+            return translate("Minion.CavaliersChargeExpired");
         }
         if (!SummonManager.isMinionCommanded(combatant) && !SummonManager.isEligibleToBeCommanded(combatant)) {
-            return "Locked — Free action already spent this turn";
+            return translate("Minion.LockedFreeActionSpent");
         }
         return undefined;
     }
@@ -264,7 +265,7 @@ export class CombatUIManager {
         const actionLine = document.createElement("div");
         actionLine.className = `action-line ${isCompact ? 'compact' : ''}`.trim();
         if (!isCompact) {
-            actionLine.textContent = "Actions: ";
+            actionLine.textContent = translate("UI.ActionsLabel");
         }
 
         const pipState = {
@@ -308,7 +309,7 @@ export class CombatUIManager {
             overflow.style.fontSize = "0.8em";
             overflow.style.fontWeight = "bold";
             overflow.textContent = `+${overflowCount}`;
-            overflow.dataset.tooltip = `${overflowCount} more action(s) used`;
+            overflow.dataset.tooltip = translate("UI.OverflowTooltip", { count: overflowCount });
             actionLine.appendChild(overflow);
         }
 
@@ -354,7 +355,7 @@ export class CombatUIManager {
 
         const reactionLine = document.createElement("div");
         reactionLine.className = "reaction-line";
-        reactionLine.textContent = "Reactions: ";
+        reactionLine.textContent = translate("UI.ReactionsLabel");
         TrackerPipRenderer.renderReactionSlots(combatant, reactionSlots, reactionLine);
 
         if (mapDisplay.core.text) {
@@ -519,7 +520,7 @@ export class CombatUIManager {
         if (minion.isDefeated) {
             const skull = document.createElement("span");
             skull.className = "minion-defeated-overlay tracker-tooltip";
-            skull.dataset.tooltip = "Defeated";
+            skull.dataset.tooltip = translate("Minion.Defeated");
             skull.innerHTML = '<i class="fas fa-skull"></i>';
             portraitWrap.appendChild(skull);
         }
@@ -540,21 +541,21 @@ export class CombatUIManager {
         if (isTokenCurrentlyMount(minion.tokenDoc)) {
             const mountedIcon = document.createElement("i");
             mountedIcon.className = "fas fa-horse minion-status-icon mounted-icon tracker-tooltip";
-            mountedIcon.dataset.tooltip = (globalThis as any).game?.i18n?.localize?.("PF2E_ACTION_TRACKER.Minion.Mounted") || "Mounted";
+            mountedIcon.dataset.tooltip = translate("Minion.Mounted");
             nameHeader.appendChild(mountedIcon);
         }
 
         if (minion.isDefeated) {
             const statusSkull = document.createElement("i");
             statusSkull.className = "fas fa-skull minion-status-icon defeated-icon tracker-tooltip";
-            statusSkull.dataset.tooltip = "Defeated";
+            statusSkull.dataset.tooltip = translate("Minion.Defeated");
             nameHeader.appendChild(statusSkull);
         }
 
         if (minion.hidden) {
             const hiddenIcon = document.createElement("i");
             hiddenIcon.className = "fas fa-eye-slash minion-status-icon hidden-icon tracker-tooltip";
-            hiddenIcon.dataset.tooltip = "Hidden";
+            hiddenIcon.dataset.tooltip = translate("Minion.Hidden");
             nameHeader.appendChild(hiddenIcon);
         }
 

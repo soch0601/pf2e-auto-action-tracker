@@ -1449,6 +1449,13 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         ]
     },
     {
+        name: 'Quick Recognition',
+        slug: 'quick-recognition',
+        childActions: [
+            { type: 'ACTION', properties: { type: 'skill', subtype: 'recognize-spell' } }
+        ]
+    },
+    {
         name: 'Quick Shot',
         slug: 'quick-shot',
         childActions: [

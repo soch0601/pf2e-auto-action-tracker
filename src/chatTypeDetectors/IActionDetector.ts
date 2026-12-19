@@ -8,7 +8,8 @@ export interface IActionDetails {
     isMapRelevant?: boolean,
     mapProfile?: "standard" | "agile",
     rank?: number,
-    isQuickenedEligible?: boolean
+    isQuickenedEligible?: boolean,
+    skillSlug?: string
 }
 
 export interface DetectedAction extends IActionDetails {
