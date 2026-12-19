@@ -2,6 +2,15 @@
 
 All notable changes to **PF2E Automated Action Tracker** are documented in this file.
 
+## [v0.24.0] - 2026-12-19
+feat/73: Add full i18n support (#103)
+
+* feat/73: Add full i18n support
+feat/7: Add homebrew support (#7)
+
+* feat/7: Add homebrew support
+feat/6 - Add support for other conditions (unconscious, petrified, paralyzed, stunned) (#6)
+
 ## [v0.23.0] - 2026-12-12
 feat/52 - Add enable/disable per client/user groups (#100)
 
