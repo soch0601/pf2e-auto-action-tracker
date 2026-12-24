@@ -23,6 +23,7 @@ import {
     diffRideableRidersUpdate
 } from "./summons";
 import { ComplexActionRegistry } from "./complexActions/ComplexActionRegistry";
+import { getSystemFlags, hasSystemFlagsUpdate } from "./systemCompat";
 import { validateSpecialActivity } from "./complexActions/ComplexActionValidator";
 import type { SpecialActivity } from "./complexActions/types.d.ts";
 
@@ -101,7 +102,7 @@ Hooks.on("createChatMessage", async (message: ChatMessagePF2e) => {
     if (!isReady) return;
     if (!isCurrentUserActiveGM()) return;
 
-    const pf2eContext = (message.flags?.pf2e as any)?.context;
+    const pf2eContext = getSystemFlags(message)?.context;
     if (pf2eContext?.type === "damage-taken") {
         const foundC = findCombatantByMessage(game.combat, message);
         const directOrigin = (message.flags as any)?.[SCOPE]?.damageOrigin;
@@ -147,7 +148,7 @@ Hooks.on("deleteChatMessage", async (message: ChatMessagePF2e) => {
 
     if (!combatant || !c.id) return;
 
-    const context = message.flags?.pf2e;
+    const context = getSystemFlags(message);
     if (context && "isReroll" in context && context.isReroll) return;
 
     if (!isCurrentUserActiveGM()) return;
@@ -331,7 +332,7 @@ Hooks.on("updateChatMessage", (message: ChatMessagePF2e, updateData: any) => {
 
     if (!cId) return;
 
-    if (updateData.flags?.pf2e || updateData.whisper) {
+    if (hasSystemFlagsUpdate(updateData) || updateData.whisper) {
         if (isCurrentUserActiveGM()) {
             enqueueAction(cId, async () => await ChatManager.handleChatPayload(message));
         }

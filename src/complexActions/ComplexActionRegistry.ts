@@ -1,6 +1,7 @@
 import { SCOPE } from "../globals.ts";
 import { logInfo } from "../logger.ts";
 import { SPECIAL_ACTIVITIES } from "./library.ts";
+import { SF2E_SPECIAL_ACTIVITIES } from "./sf2e_library.ts";
 import { validateSpecialActivity } from "./ComplexActionValidator.ts";
 import type { SpecialActivity } from "./types.d.ts";
 
@@ -23,7 +24,7 @@ function warnInvalidEntry(identifier: string, errors: string[]): void {
 
 export class ComplexActionRegistry {
     private static readonly builtinMap = new Map<string, SpecialActivity>(
-        SPECIAL_ACTIVITIES.map(activity => [activity.slug, activity])
+        [...SPECIAL_ACTIVITIES, ...SF2E_SPECIAL_ACTIVITIES].map(activity => [activity.slug, activity])
     );
     private static readonly externalMap = new Map<string, SpecialActivity>();
     private static readonly settingMap = new Map<string, SpecialActivity>();

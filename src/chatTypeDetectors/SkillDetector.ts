@@ -2,6 +2,7 @@ import type { IActionDetector } from './IActionDetector.ts';
 import { getIsReaction, stripHtml } from './detectorUtilities.ts';
 import { getActionMapMetadata } from './actionMapMetadata.ts';
 import { translate } from '../i18n.ts';
+import { getSystemFlags } from '../systemCompat.ts';
 
 export class SkillDetector {
     static readonly id = "SkillDetector";
@@ -10,12 +11,13 @@ export class SkillDetector {
     static shouldBreak() { return false; }
 
     static isType(message: any): boolean {
-        const type = message.flags?.pf2e?.context?.type;
+        const type = getSystemFlags(message)?.context?.type;
         return type === "skill-check" || type === "perception-check";
     }
 
     static getDetails(message: any) {
-        const context = message.flags?.pf2e?.context;
+        const sysFlags = getSystemFlags(message);
+        const context = sysFlags?.context;
         const options = context?.options || [];
 
         // 1. Extract the specific Skill (e.g., "athletics")
@@ -37,7 +39,7 @@ export class SkillDetector {
         const isRecognizeSpell = slug === "recognize-spell";
         const cost = isRecognizeSpell ? 0 : 1;
         const htmlPool = `${message.flavor || ""} ${message.content || ""}`.trim();
-        const isReaction = isRecognizeSpell || getIsReaction(message.item, message.flags?.pf2e, htmlPool);
+        const isReaction = isRecognizeSpell || getIsReaction(message.item, sysFlags, htmlPool);
         const mapMetadata = getActionMapMetadata(message);
 
         return {

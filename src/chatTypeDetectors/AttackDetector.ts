@@ -2,6 +2,7 @@ import { getCostFromMsgFlavor, getIsReaction, getLabelFromMsgFlavor, getSlugFrom
 import type { IActionDetector, IActionDetails } from "./IActionDetector.ts";
 import { logInfo } from "../logger.ts";
 import { translate } from "../i18n.ts";
+import { getSystemFlags } from "../systemCompat.ts";
 
 export class AttackDetector {
 
@@ -10,23 +11,24 @@ export class AttackDetector {
 
     static shouldBreak(message: any) {
         // Break if it's just a damage roll for a strike (noise)
-        const isDamageRoll = !!message.flags?.pf2e?.context?.type?.includes('damage-roll');
+        const sysFlags = getSystemFlags(message);
+        const isDamageRoll = !!sysFlags?.context?.type?.includes('damage-roll');
         if (isDamageRoll) {
-            logInfo(`AttackDetector | Breaking on message ${message.id}: context.type="${message.flags?.pf2e?.context?.type}" includes "damage-roll"`);
+            logInfo(`AttackDetector | Breaking on message ${message.id}: context.type="${sysFlags?.context?.type}" includes "damage-roll"`);
         }
         return isDamageRoll;
     }
 
     static isType(message: any) {
-        const context = message.flags?.pf2e?.context;
+        const context = getSystemFlags(message)?.context;
         // Catch Strikes, NPC Special Attacks, and Abilities
         return context?.type === 'attack-roll' || !!context?.action;
     }
 
     static getDetails(message: any): IActionDetails {
-        const flags = message.flags?.pf2e || {};
+        const flags = getSystemFlags(message) || {};
         const htmlPool = `${message.flavor || ""} ${message.content || ""}`.trim();
-        const isReaction = getIsReaction(message.item, message.flags?.pf2e, htmlPool);
+        const isReaction = getIsReaction(message.item, flags, htmlPool);
         const cost = getCostFromMsgFlavor(message.flavor);
         const mapProfile: IActionDetails["mapProfile"] = message.item?.traits?.has?.("agile") ? "agile" : "standard";
 

@@ -7,6 +7,7 @@ import { SCOPE } from "./globals.ts";
 import { ChatPendingState } from "./chat/ChatPendingState.ts";
 import { ChatCardRenderer } from "./chat/ChatCardRenderer.ts";
 import { SummonManager } from "./summons/index.ts";
+import { getSystemConfigKey, getSystemGlobalKey } from "./systemCompat.ts";
 
 declare const libWrapper: any;
 
@@ -36,7 +37,8 @@ export class WrapperManager {
 
     private static registerCheckWrappers() {
         // Wrap the Check.rerollFromMessage to log the old message ID from a message being rerolled.
-        this.tryRegister("game.pf2e.Check.rerollFromMessage", function (this: any, wrapped: Function, ...args: any[]) {
+        const sysGlobal = getSystemGlobalKey();
+        this.tryRegister(`game.${sysGlobal}.Check.rerollFromMessage`, function (this: any, wrapped: Function, ...args: any[]) {
             const message = args[0];
             const options = args[1] || {};
             const isHeroPoint = options.resource === "hero-points" || !!options.heroPoint || options.type === "hero-point" || !options.keep;
@@ -59,8 +61,9 @@ export class WrapperManager {
 
     private static registerSpellWrappers() {
         // Wrapper for tracking spell casting
+        const sysConfig = getSystemConfigKey();
         this.tryRegister(
-            "CONFIG.PF2E.Item.documentClasses.spellcastingEntry.prototype.cast",
+            `CONFIG.${sysConfig}.Item.documentClasses.spellcastingEntry.prototype.cast`,
             async function (this: any, wrapped: Function, spell: any, options: any = {}) {
                 const actor = this.actor;
                 const token = actor.token ?? actor.getActiveTokens()[0];
@@ -258,26 +261,29 @@ export class WrapperManager {
 
         // Wrap common activation points
         const classesToWrap = ["consumable", "feat", "action", "equipment", "weapon", "armor", "spell"];
-        const itemClasses = (CONFIG as any).PF2E.Item.documentClasses;
+        const sysConfig = getSystemConfigKey();
+        const itemClasses = (CONFIG as any)[sysConfig]?.Item?.documentClasses || {};
 
         for (const type of classesToWrap) {
             const docClass = itemClasses[type];
             if (!docClass) continue;
 
             if (docClass.prototype.toMessage) {
-                this.tryRegister(`CONFIG.PF2E.Item.documentClasses.${type}.prototype.toMessage`, createItemWrapper("toMessage"));
+                this.tryRegister(`CONFIG.${sysConfig}.Item.documentClasses.${type}.prototype.toMessage`, createItemWrapper("toMessage"));
             }
 
             if (docClass.prototype.use) {
-                this.tryRegister(`CONFIG.PF2E.Item.documentClasses.${type}.prototype.use`, createItemWrapper("use"));
+                this.tryRegister(`CONFIG.${sysConfig}.Item.documentClasses.${type}.prototype.use`, createItemWrapper("use"));
             }
         }
 
         // Specifically for consumables which often use .consume()
-        this.tryRegister(
-            "CONFIG.PF2E.Item.documentClasses.consumable.prototype.consume",
-            createItemWrapper("consume")
-        );
+        if (itemClasses.consumable?.prototype?.consume) {
+            this.tryRegister(
+                `CONFIG.${sysConfig}.Item.documentClasses.consumable.prototype.consume`,
+                createItemWrapper("consume")
+            );
+        }
     }
 
     private static registerCombatWrappers() {

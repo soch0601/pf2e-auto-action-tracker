@@ -3,6 +3,7 @@ import { getCostFromMsgFlavor, getIsReaction, getLabelFromMsgFlavor, getSlugFrom
 import { SCOPE } from "../globals.ts";
 import { logInfo } from "../logger.ts";
 import { translate } from "../i18n.ts";
+import { getSystemFlags } from "../systemCompat.ts";
 
 export class GenericActionDetector {
 
@@ -17,8 +18,9 @@ export class GenericActionDetector {
 
         // 2. If it's an item card, we ONLY count it if it's an explicit Use.
         // This prevents "Link to Chat" from counting as an action just because the description has a glyph.
-        const origin = message.flags?.pf2e?.origin;
-        const isItemCard = !!(origin || message.item || message.flags?.pf2e?.item || origin?.type || origin?.uuid);
+        const sysFlags = getSystemFlags(message);
+        const origin = sysFlags?.origin;
+        const isItemCard = !!(origin || message.item || sysFlags?.item || origin?.type || origin?.uuid);
         if (isItemCard && !isExplicitUse) {
             logInfo(`GenericActionDetector | Skipping item card "${message.item?.name || origin?.uuid || message.id}" because isExplicitUse=false (likely link-to-chat or missing use intent)`);
             return false;
@@ -33,7 +35,7 @@ export class GenericActionDetector {
 
     static getDetails(message: any) {
         const htmlPool = `${message.flavor || ""} ${message.content || ""}`.trim();
-        const isReaction = getIsReaction(message.item, message.flags?.pf2e, htmlPool) || false;
+        const isReaction = getIsReaction(message.item, getSystemFlags(message), htmlPool) || false;
         const cost = getCostFromMsgFlavor(htmlPool) ?? 1;
         const slug = getSlugFromMessage(message, htmlPool) || "unknown-action";
         const label = getLabelFromMsgFlavor(htmlPool) || translate("Detector.UnknownAction");

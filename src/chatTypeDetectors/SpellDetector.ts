@@ -4,6 +4,7 @@ import { getCostFromMsgFlavor, getIsReaction, getLabelFromMsgFlavor, getSlugFrom
 import { getActionMapMetadata } from './actionMapMetadata.ts';
 import { logInfo } from '../logger.ts';
 import { translate } from '../i18n.ts';
+import { getSystemFlags } from '../systemCompat.ts';
 
 export class SpellDetector {
 
@@ -16,7 +17,8 @@ export class SpellDetector {
      * because the 'Spell Cast' message already accounted for the action cost.
      */
     static shouldBreak(message: any): boolean {
-        const pf2eContext = message.flags?.pf2e?.context;
+        const sysFlags = getSystemFlags(message);
+        const pf2eContext = sysFlags?.context;
         const contextType = pf2eContext?.type;
         const isExplicitUse = !!message.flags?.[SCOPE]?.isExplicitUse;
 
@@ -32,8 +34,8 @@ export class SpellDetector {
         }
 
         // Ignore messages that are explicitly marked as damage rolls
-        if (message.flags?.pf2e?.damageRoll) {
-            logInfo(`SpellDetector | Breaking on message ${message.id}: message has flags.pf2e.damageRoll`);
+        if (sysFlags?.damageRoll) {
+            logInfo(`SpellDetector | Breaking on message ${message.id}: message has system damageRoll flag`);
             return true;
         }
 
@@ -50,16 +52,16 @@ export class SpellDetector {
      */
     static isType(message: any): boolean {
         const isExplicitUse = !!message.flags?.[SCOPE]?.isExplicitUse;
-        const isSpell = message.item?.type === 'spell' || message.flags?.pf2e?.context?.type === 'spell-cast';
+        const isSpell = message.item?.type === 'spell' || getSystemFlags(message)?.context?.type === 'spell-cast';
 
         return isSpell && isExplicitUse;
     }
 
     static getDetails(message: any) {
         const item = message.item;
-        const flags = message.flags?.pf2e || {};
+        const flags = getSystemFlags(message) || {};
         const htmlPool = `${message.flavor || ""} ${message.content || ""}`.trim();
-        const isReaction = getIsReaction(message.item, message.flags?.pf2e, htmlPool);
+        const isReaction = getIsReaction(message.item, flags, htmlPool);
 
         const label = item?.name || getLabelFromMsgFlavor(htmlPool) || translate("Detector.SpellCast");
         const slug = (item?.slug || getSlugFromMessage(message, htmlPool, { useContextAction: false }) || "spell-cast").toLowerCase();

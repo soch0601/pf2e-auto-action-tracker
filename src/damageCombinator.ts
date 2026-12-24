@@ -4,6 +4,7 @@ import { ActionManager } from "./ActionManager.ts";
 import { ComplexActionEngine } from "./complexActions/ComplexActionEngine.ts";
 import type { ActionLogEntry } from "./ActionLogTypes.ts";
 import { logInfo } from "./logger.ts";
+import { getSystemFlags, getSystemFlagsNamespace } from "./systemCompat.ts";
 
 export class DamageCombinator {
     public static async processDamageCombination(combatant: CombatantPF2e, parentEntry: ActionLogEntry, triggeringMsgId?: string, isCritImmuneOverride?: boolean) {
@@ -66,8 +67,9 @@ export class DamageCombinator {
         const allRelatedMessages = [...attackMessages, ...chatMessages];
 
         const targets = allRelatedMessages.map(m => {
-            const contextTarget = m.flags?.pf2e?.context?.target?.token || m.flags?.pf2e?.context?.target?.actor;
-            const targetValue = m.flags?.pf2e?.target?.value || m.flags?.pf2e?.target?.token || m.flags?.pf2e?.target?.actor;
+            const sysFlags = getSystemFlags(m);
+            const contextTarget = sysFlags?.context?.target?.token || sysFlags?.context?.target?.actor;
+            const targetValue = sysFlags?.target?.value || sysFlags?.target?.token || sysFlags?.target?.actor;
             return contextTarget || targetValue;
         }).filter(t => t !== undefined && t !== null);
 
@@ -228,8 +230,9 @@ export class DamageCombinator {
 
     private static extractPf2eFlags(chatMessages: any[]): any {
         const baseMessage = chatMessages.length > 0 ? chatMessages[0] : null;
-        return baseMessage && baseMessage.flags?.pf2e
-            ? (globalThis as any).foundry.utils.deepClone(baseMessage.flags.pf2e)
+        const sysFlags = getSystemFlags(baseMessage);
+        return sysFlags
+            ? (globalThis as any).foundry.utils.deepClone(sysFlags)
             : {};
     }
 
@@ -313,6 +316,7 @@ export class DamageCombinator {
 
     private static async createOrUpdateMessage(combatant: CombatantPF2e, parentEntry: ActionLogEntry, state: any, finalRolls: any[], flavorText: string, pf2eFlags: any, isCritImmune: boolean) {
         const actor = (combatant as any).actor;
+        const sysNs = getSystemFlagsNamespace();
 
         if (state.combinedDamageMessageId) {
             const existingMsg = (game as any).messages.get(state.combinedDamageMessageId);
@@ -320,7 +324,7 @@ export class DamageCombinator {
                 await existingMsg.update({
                     rolls: finalRolls,
                     flavor: flavorText,
-                    [`flags.pf2e`]: pf2eFlags,
+                    [`flags.${sysNs}`]: pf2eFlags,
                     [`flags.${SCOPE}.isCritImmune`]: isCritImmune
                 });
                 return;
@@ -333,7 +337,7 @@ export class DamageCombinator {
             flavor: flavorText,
             rolls: finalRolls,
             flags: {
-                pf2e: pf2eFlags,
+                [sysNs]: pf2eFlags,
                 [SCOPE]: {
                     isCombinedDamage: true,
                     isCritImmune: isCritImmune,

@@ -1,4 +1,5 @@
 import type { SpecialActivity } from './types.d.ts';
+import { skillActionOrCheck } from './helpers.ts';
 
 export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
     {
@@ -35,9 +36,9 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             {
                 type: 'GROUP',
                 value: [
-                    { type: 'ACTION', properties: { type: 'action', subtype: 'disarm' } },
+                    skillActionOrCheck('disarm'),
                     { type: 'OPERATOR', value: 'XOR' },
-                    { type: 'ACTION', properties: { type: 'action', subtype: 'shove' } },
+                    skillActionOrCheck('shove'),
                     { type: 'OPERATOR', value: 'XOR' },
                     { type: 'ACTION', properties: { type: 'attack', subtype: 'strike' } },
                 ]
@@ -88,7 +89,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
                         ],
                     },
                     { type: 'OPERATOR', value: 'AND' },
-                    { type: 'ACTION', properties: { type: 'skill', subtype: 'shove', minOccurrences: 0, maxOccurrences: 500 } },
+                    skillActionOrCheck('shove', { minOccurrences: 0, maxOccurrences: 500 }),
                 ]
             },
             { type: 'OPERATOR', value: 'THEN' },
@@ -104,9 +105,9 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             {
                 type: 'GROUP',
                 value: [
-                    { type: 'ACTION', properties: { type: 'action', subtype: 'shove' } },
+                    skillActionOrCheck('shove'),
                     { type: 'OPERATOR', value: 'XOR' },
-                    { type: 'ACTION', properties: { type: 'action', subtype: 'reposition' } },
+                    skillActionOrCheck('reposition'),
                 ]
             },
         ]
@@ -231,7 +232,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         childActions: [
             { type: 'ACTION', properties: { type: 'attack', subtype: 'strike' } },
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'action', subtype: 'shove', minOccurrences: 0, maxOccurrences: 1 } }
+            skillActionOrCheck('shove', { minOccurrences: 0, maxOccurrences: 1 })
         ]
     },
     {
@@ -277,7 +278,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         name: 'Clear a Path',
         slug: 'clear-a-path',
         childActions: [
-            { type: 'ACTION', properties: { type: 'action', subtype: 'shove' } },
+            skillActionOrCheck('shove'),
             { type: 'OPERATOR', value: 'THEN' },
             { type: 'ACTION', properties: { type: 'action', subtype: 'interact:reload' } }
         ]
@@ -286,9 +287,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         name: 'Clear the Way',
         slug: 'clear-the-way',
         childActions: [
-            { type: 'ACTION', properties: { type: 'action', subtype: 'shove', minOccurrences: 0, maxOccurrences: 500, modifiers: ['deferMAP'] } },
-            { type: 'OPERATOR', value: 'AND' },
-            { type: 'ACTION', properties: { type: 'action', subtype: 'trip', minOccurrences: 0, maxOccurrences: 500, modifiers: ['deferMAP'] } },
+            skillActionOrCheck('shove', { minOccurrences: 0, maxOccurrences: 500, modifiers: ['deferMAP'] }),
             { type: 'OPERATOR', value: 'THEN' },
             //TODO: Needs to be up to half speed - no way to implement currently
             { type: 'ACTION', properties: { type: 'move', subtype: 'stride', modifiers: ['manualFinish'] } },
@@ -309,7 +308,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         childActions: [
             { type: 'ACTION', properties: { type: 'attack', subtype: 'strike' } },
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'action', subtype: 'shove' } }
+            skillActionOrCheck('shove')
         ]
     },
     {
@@ -355,7 +354,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         childActions: [
             {
                 type: 'GROUP', value: [
-                    { type: 'ACTION', properties: { type: 'skill', subtype: 'hide' } },
+                    skillActionOrCheck('hide'),
                     { type: 'OPERATOR', value: 'XOR' },
                     { type: 'ACTION', properties: { type: 'action', subtype: 'take-cover' } }
                 ]
@@ -386,7 +385,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         childActions: [
             { type: 'ACTION', properties: { type: 'action', subtype: 'interact:reload' } },
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'demoralize' } }
+            skillActionOrCheck('demoralize')
         ]
     },
     {
@@ -475,7 +474,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         name: 'Distracting Toss',
         slug: 'distracting-toss',
         childActions: [
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'feint' } },
+            skillActionOrCheck('feint'),
             { type: 'OPERATOR', value: 'THEN' },
             { type: 'ACTION', properties: { type: 'action', subtype: 'interact:draw (1H)' } },
             { type: 'OPERATOR', value: 'THEN' },
@@ -499,13 +498,13 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             { type: 'OPERATOR', value: 'THEN' },
             {
                 type: 'GROUP', value: [
-                    { type: 'ACTION', properties: { type: 'skill', subtype: 'battle-medicine', overrideParentCost: 1 } },
+                    skillActionOrCheck('battle-medicine', { overrideParentCost: 1 }),
                     { type: 'OPERATOR', value: 'XOR' },
-                    { type: 'ACTION', properties: { type: 'skill', subtype: 'treat-poison', overrideParentCost: 1 } },
+                    skillActionOrCheck('treat-poison', { overrideParentCost: 1 }),
                     { type: 'OPERATOR', value: 'XOR' },
-                    { type: 'ACTION', properties: { type: 'skill', subtype: 'administer-first-aid', overrideParentCost: 2 } },
+                    skillActionOrCheck('administer-first-aid', { overrideParentCost: 2 }),
                     { type: 'OPERATOR', value: 'XOR' },
-                    { type: 'ACTION', properties: { type: 'skill', subtype: 'treat-condition', overrideParentCost: 2 } }
+                    skillActionOrCheck('treat-condition', { overrideParentCost: 2 })
                 ]
             }
         ]
@@ -635,7 +634,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         childActions: [
             { type: 'ACTION', properties: { type: 'action', subtype: 'interact' } },
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'sneak', modifiers: ['manualFinish'] } }
+            skillActionOrCheck('sneak', { modifiers: ['manualFinish'] })
         ]
     },
     {
@@ -709,9 +708,9 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         name: 'Fleeting Shadow',
         slug: 'fleeting-shadow',
         childActions: [
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'hide' } },
+            skillActionOrCheck('hide'),
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'sneak', minOccurrences: 1, maxOccurrences: 2 } }
+            skillActionOrCheck('sneak', { minOccurrences: 1, maxOccurrences: 2 })
         ]
     },
     {
@@ -759,7 +758,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         childActions: [
             { type: 'ACTION', properties: { type: 'action', subtype: 'take-cover' } },
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'hide' } }
+            skillActionOrCheck('hide')
         ]
     },
     {
@@ -883,7 +882,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             { type: 'OPERATOR', value: 'THEN' },
             { type: 'ACTION', properties: { type: 'attack', subtype: 'strike' } },
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'sneak', modifiers: ['manualFinish'] } }
+            skillActionOrCheck('sneak', { modifiers: ['manualFinish'] })
         ]
     },
     //GUSTING SPELL - how to do?
@@ -933,7 +932,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             { type: 'OPERATOR', value: 'THEN' },
             { type: 'ACTION', properties: { type: 'move', subtype: 'stride', minOccurrences: 1, maxOccurrences: 3, modifiers: ['allowInterruption', 'manualFinish'] } },
             { type: 'OPERATOR', value: 'AND' },
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'sneak', minOccurrences: 0, maxOccurrences: 1 } },
+            skillActionOrCheck('sneak', { minOccurrences: 0, maxOccurrences: 1 }),
             { type: 'OPERATOR', value: 'AND' },
             { type: 'ACTION', properties: { type: 'attack', subtype: 'strike', minOccurrences: 0, maxOccurrences: 1 } }
         ]
@@ -974,9 +973,9 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             { type: 'OPERATOR', value: 'THEN' },
             {
                 type: 'GROUP', value: [
-                    { type: 'ACTION', properties: { type: 'skill', subtype: 'hide' } },
+                    skillActionOrCheck('hide'),
                     { type: 'OPERATOR', value: 'XOR' },
-                    { type: 'ACTION', properties: { type: 'skill', subtype: 'sneak', modifiers: ['manualFinish'] } },
+                    skillActionOrCheck('sneak', { modifiers: ['manualFinish'] }),
                     { type: 'OPERATOR', value: 'XOR' },
                     { type: 'ACTION', properties: { type: 'action', subtype: 'take-cover' } }
                 ]
@@ -1056,6 +1055,22 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             { type: 'ACTION', properties: { type: 'attack', subtype: 'strike', minOccurrences: 0, maxOccurrences: 1 } },
             { type: 'OPERATOR', value: 'THEN' },
             { type: 'ACTION', properties: { type: 'move', subtype: 'stride', modifiers: ['manualFinish'] } }
+        ]
+    },
+    {
+        name: 'Leap',
+        slug: 'leap',
+        childActions: [
+            { type: 'ACTION', properties: { type: 'move', subtype: 'stride', minCost: 0, maxCost: 1 } },
+            { type: 'OPERATOR', value: 'XOR' },
+            {
+                type: 'GROUP',
+                value: [
+                    { type: 'ACTION', properties: { type: 'action', subtype: 'high-jump' } },
+                    { type: 'OPERATOR', value: 'XOR' },
+                    { type: 'ACTION', properties: { type: 'action', subtype: 'long-jump' } },
+                ]
+            },
         ]
     },
     {
@@ -1162,7 +1177,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         name: 'Mammoth Charge',
         slug: 'mammoth-charge',
         childActions: [
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'command-an-animal' } },
+            skillActionOrCheck('command-an-animal'),
             { type: 'OPERATOR', value: 'THEN' },
             { type: 'ACTION', properties: { type: 'attack', subtype: 'strike', minOccurrences: 0, maxOccurrences: 1 } }
         ]
@@ -1351,7 +1366,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         name: 'Pistol Twirl',
         slug: 'pistol-twirl',
         childActions: [
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'feint' } }
+            skillActionOrCheck('feint')
         ]
     },
     {
@@ -1373,9 +1388,9 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             { type: 'OPERATOR', value: 'THEN' },
             {
                 type: 'GROUP', value: [
-                    { type: 'ACTION', properties: { type: 'action', subtype: 'shove' } },
+                    skillActionOrCheck('shove'),
                     { type: 'OPERATOR', value: 'XOR' },
-                    { type: 'ACTION', properties: { type: 'action', subtype: 'trip' } },
+                    skillActionOrCheck('trip'),
                 ]
             }
         ]
@@ -1499,9 +1514,9 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             {
                 type: 'GROUP',
                 value: [
-                    { type: 'ACTION', properties: { type: 'skill', subtype: 'demoralize' } },
+                    skillActionOrCheck('demoralize'),
                     { type: 'OPERATOR', value: 'XOR' },
-                    { type: 'ACTION', properties: { type: 'skill', subtype: 'create-a-diversion' } }
+                    skillActionOrCheck('create-a-diversion')
                 ]
             }
         ]
@@ -1519,7 +1534,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         childActions: [
             { type: 'ACTION', properties: { type: 'move', subtype: 'stride' } },
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'action', subtype: 'grapple', minOccurrences: 0, maxOccurrences: 1 } },
+            skillActionOrCheck('grapple', { minOccurrences: 0, maxOccurrences: 1 }),
             { type: 'OPERATOR', value: 'THEN' },
             { type: 'ACTION', properties: { type: 'attack', subtype: 'strike', minOccurrences: 0, maxOccurrences: 1 } }
         ]
@@ -1589,7 +1604,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         childActions: [
             { type: 'ACTION', properties: { type: 'move', subtype: 'stride', minOccurrences: 1, maxOccurrences: 2, modifiers: ['allowInterruption', 'manualFinish'] } },
             { type: 'OPERATOR', value: 'AND' },
-            { type: 'ACTION', properties: { type: 'action', subtype: 'shove', minOccurrences: 0, maxOccurrences: 2 } }
+            skillActionOrCheck('shove', { minOccurrences: 0, maxOccurrences: 2 })
         ]
     },
     {
@@ -1619,9 +1634,9 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             {
                 type: 'GROUP',
                 value: [
-                    { type: 'ACTION', properties: { type: 'action', subtype: 'grapple' } },
+                    skillActionOrCheck('grapple'),
                     { type: 'OPERATOR', value: 'XOR' },
-                    { type: 'ACTION', properties: { type: 'action', subtype: 'shove' } }
+                    skillActionOrCheck('shove')
                 ]
             }
         ]
@@ -1646,7 +1661,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         childActions: [
             { type: 'ACTION', properties: { type: 'move', subtype: 'stride' } },
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'feint' } },
+            skillActionOrCheck('feint'),
             { type: 'OPERATOR', value: 'THEN' },
             { type: 'ACTION', properties: { type: 'attack', subtype: 'strike' } }
         ]
@@ -1737,9 +1752,9 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             {
                 type: 'GROUP',
                 value: [
-                    { type: 'ACTION', properties: { type: 'skill', subtype: 'sneak' } },
+                    skillActionOrCheck('sneak'),
                     { type: 'OPERATOR', value: 'XOR' },
-                    { type: 'ACTION', properties: { type: 'action', subtype: 'hide' } }
+                    skillActionOrCheck('hide')
                 ]
             },
         ]
@@ -1775,7 +1790,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         childActions: [
             { type: 'ACTION', properties: { type: 'attack', subtype: 'strike', modifiers: ['deferMAP'] } },
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'action', subtype: 'trip', modifiers: ['deferMAP'] } }
+            skillActionOrCheck('trip', { modifiers: ['deferMAP'] })
         ]
     },
     {
@@ -1804,9 +1819,9 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         name: 'Snare Commando',
         slug: 'snare-commando',
         childActions: [
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'create-a-diversion' } },
+            skillActionOrCheck('create-a-diversion'),
             { type: 'OPERATOR', value: 'XOR' },
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'demoralize' } }
+            skillActionOrCheck('demoralize')
         ]
     },
     {
@@ -1881,7 +1896,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             { type: 'OPERATOR', value: 'AND' },
             { type: 'ACTION', properties: { type: 'attack', subtype: 'strike', minOccurrences: 0, maxOccurrences: 1 } },
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'action', subtype: 'steal', minOccurrences: 0, maxOccurrences: 1 } }
+            skillActionOrCheck('steal', { minOccurrences: 0, maxOccurrences: 1 })
         ]
     },
     {
@@ -1906,7 +1921,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             { type: 'OPERATOR', value: 'THEN' },
             { type: 'ACTION', properties: { type: 'attack', subtype: 'strike' } },
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'conceal-an-object' } }
+            skillActionOrCheck('conceal-an-object')
         ]
     },
     {
@@ -1931,7 +1946,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         childActions: [
             { type: 'ACTION', properties: { type: 'action', subtype: 'take-cover', minOccurrences: 1, maxOccurrences: 1 } },
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'hide', minOccurrences: 1, maxOccurrences: 1 } }
+            skillActionOrCheck('hide', { minOccurrences: 1, maxOccurrences: 1 })
         ]
     },
     {
@@ -2064,7 +2079,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         childActions: [
             { type: 'ACTION', properties: { type: 'skill', subtype: 'acrobatics' } },
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'move', subtype: 'tumble-through' } },
+            skillActionOrCheck('tumble-through', { actionType: 'move' }),
             { type: 'OPERATOR', value: 'THEN' },
             { type: 'ACTION', properties: { type: 'attack', subtype: 'strike', minOccurrences: 0, maxOccurrences: 1 } }
         ]
@@ -2104,9 +2119,9 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             {
                 type: 'GROUP',
                 value: [
-                    { type: 'ACTION', properties: { type: 'action', subtype: 'shove', minOccurrences: 1, maxOccurrences: 3, modifiers: ['deferMAP'] } },
+                    skillActionOrCheck('shove', { minOccurrences: 1, maxOccurrences: 3, modifiers: ['deferMAP'] }),
                     { type: 'OPERATOR', value: 'XOR' },
-                    { type: 'ACTION', properties: { type: 'action', subtype: 'trip', minOccurrences: 1, maxOccurrences: 3, modifiers: ['deferMAP'] } }
+                    skillActionOrCheck('trip', { minOccurrences: 1, maxOccurrences: 3, modifiers: ['deferMAP'] })
                 ]
             }
         ]
@@ -2162,7 +2177,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         name: 'Walk the Plank',
         slug: 'walk-the-plank',
         childActions: [
-            { type: 'ACTION', properties: { type: 'skill', subtype: 'demoralize' } }
+            skillActionOrCheck('demoralize')
         ]
     },
     {
@@ -2173,9 +2188,9 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
             { type: 'OPERATOR', value: 'THEN' },
             { type: 'ACTION', properties: { type: 'attack', subtype: 'strike' } },
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'action', subtype: 'reposition', minOccurrences: 0 } },
+            skillActionOrCheck('reposition', { minOccurrences: 0 }),
             { type: 'OPERATOR', value: 'THEN' },
-            { type: 'ACTION', properties: { type: 'action', subtype: 'reposition', minOccurrences: 0 } },
+            skillActionOrCheck('reposition', { minOccurrences: 0 }),
             { type: 'OPERATOR', value: 'THEN' },
             { type: 'ACTION', properties: { type: 'attack', subtype: 'strike' } },
             { type: 'OPERATOR', value: 'THEN' },
@@ -2188,7 +2203,7 @@ export const SPECIAL_ACTIVITIES: SpecialActivity[] = [
         childActions: [
             { type: 'ACTION', properties: { type: 'move', subtype: 'step' } },
             { type: 'OPERATOR', value: 'AND' },
-            { type: 'ACTION', properties: { type: 'attack', subtype: 'shove', minOccurrences: 1, maxOccurrences: 3, modifiers: ['deferMAP', 'manualFinish'] } }
+            skillActionOrCheck('shove', { actionType: 'attack', minOccurrences: 1, maxOccurrences: 3, modifiers: ['deferMAP', 'manualFinish'] })
         ]
     },
     {

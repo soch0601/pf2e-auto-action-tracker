@@ -16,6 +16,7 @@ import { ActionManager } from "../ActionManager.ts";
 import { DamageCombinator } from "../damageCombinator.ts";
 import { getSlugFromMsgFlavor } from "../chatTypeDetectors/detectorUtilities.ts";
 import { SummonManager } from "../summons/index.ts";
+import { getSystemFlags } from "../systemCompat.ts";
 
 type CombatantId = string;
 
@@ -31,7 +32,7 @@ export class ChatManager {
     }
 
     public static async handleChatPayload(message: any) {
-        const pf2eFlags = message.flags?.pf2e;
+        const pf2eFlags = getSystemFlags(message);
 
         // --- Enhanced Undo: Link Damage Taken Cards ---
         if (pf2eFlags?.context?.type === "damage-taken") {
@@ -245,7 +246,8 @@ export class ChatManager {
     }
 
     public static async maybeGetOriginMsgId(message: any) {
-        const isDamageRoll = message.flags?.pf2e?.context?.type === "damage-roll";
+        const sysFlags = getSystemFlags(message);
+        const isDamageRoll = sysFlags?.context?.type === "damage-roll";
         if (!isDamageRoll) return;
 
         const combatant = findCombatantByMessage((game as any).combat, message);
@@ -268,8 +270,8 @@ export class ChatManager {
                 await c.setFlag(SCOPE, 'pendingDamageQueue', queue);
             } else {
                 const speaker = message.speaker || {};
-                const itemOriginUuid = message.flags?.pf2e?.origin?.uuid;
-                const itemOriginId = message.flags?.pf2e?.origin?.uuid?.split('.').pop();
+                const itemOriginUuid = sysFlags?.origin?.uuid;
+                const itemOriginId = sysFlags?.origin?.uuid?.split('.').pop();
                 const logs = ActionManager.getFlattenedActions(combatant);
 
                 const matchingAction = logs.find(log => {
@@ -366,12 +368,14 @@ export class ChatManager {
             Detectors.GenericActionDetector
         ];
 
-        const pf2eFlags = message.flags?.pf2e;
+        const pf2eFlags = getSystemFlags(message);
         const isExplicitUse = !!message.flags?.[SCOPE]?.isExplicitUse;
         const originUuid = pf2eFlags?.origin?.uuid;
         const originType = pf2eFlags?.origin?.type;
         const contextType = pf2eFlags?.context?.type;
         const contextAction = pf2eFlags?.context?.action;
+
+        logInfo(message);
 
         logInfo(
             `ChatManager | Evaluating message ${message.id} | item: "${message.item?.name || "none"}" (type: ${message.item?.type || originType || "none"}, slug: ${message.item?.slug || pf2eFlags?.origin?.slug || "none"}) | isExplicitUse: ${isExplicitUse} | context.type: ${contextType || "none"} | context.action: ${contextAction || "none"} | origin.uuid: ${originUuid || "none"}`
@@ -459,7 +463,7 @@ export class ChatManager {
         }
 
         // 3. Damage Origins
-        const pf2eFlags = message.flags?.pf2e as any;
+        const pf2eFlags = getSystemFlags(message) as any;
         if (pf2eFlags?.context?.type === "damage-taken") {
             const origin = ChatPendingState.getPendingDamageOrigin(actorUuid);
             if (origin) {
@@ -481,7 +485,7 @@ export class ChatManager {
         const tokenKey = speaker.token;
         const actorKey = speaker.actor;
         const intentItemId = (tokenKey ? recentIntent.get(tokenKey) : null) || (actorKey ? recentIntent.get(actorKey) : null);
-        const originUuid = message.flags?.[SCOPE]?.sustainedItemUuid || message.flags?.pf2e?.origin?.uuid;
+        const originUuid = message.flags?.[SCOPE]?.sustainedItemUuid || pf2eFlags?.origin?.uuid;
         const messageItemId = message.flags?.[SCOPE]?.sustainedItemId || originUuid?.split('.').pop();
 
         if (intentItemId && (intentItemId === messageItemId || !messageItemId)) {

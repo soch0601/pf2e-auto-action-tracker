@@ -70,20 +70,23 @@ export function hasTranslation(key: string): boolean {
     return i18n.has(fullKey);
 }
 
+import { resolveSystemI18nKey } from "./systemCompat.ts";
+
 /**
- * Localizes a core PF2e system key (e.g. "PF2E.Action.Strike" or "PF2E.Actions.Interact.Title").
- * Useful to avoid re-translating core actions and rules terms that the PF2e system already localizes.
+ * Localizes a core PF2e/SF2e system key (e.g. "PF2E.Action.Strike" or "PF2E.Actions.Interact.Title").
+ * Useful to avoid re-translating core actions and rules terms that the system already localizes.
  */
 export function tSystem(systemKey: string, fallback?: string): string {
+    const resolvedKey = resolveSystemI18nKey(systemKey);
 
     if (typeof game === "undefined" || !(game as any)?.i18n) {
-        return fallback || systemKey;
+        return fallback || resolvedKey;
     }
 
     const i18n = (game as any).i18n;
 
-    if (i18n.has(systemKey)) {
-        return i18n.localize(systemKey);
+    if (i18n.has(resolvedKey)) {
+        return i18n.localize(resolvedKey);
     }
-    return fallback || systemKey;
+    return fallback || resolvedKey;
 }
