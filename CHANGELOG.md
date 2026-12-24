@@ -2,6 +2,11 @@
 
 All notable changes to **PF2E Automated Action Tracker** are documented in this file.
 
+## [v0.25.0] - 2026-12-24
+feat/104: Enable SF2E (#105)
+
+* feat/104: Enable SF2E
+
 ## [v0.24.0] - 2026-12-19
 feat/73: Add full i18n support (#103)
 
