@@ -270,7 +270,6 @@ export class ChatManager {
                 await c.setFlag(SCOPE, 'pendingDamageQueue', queue);
             } else {
                 const speaker = message.speaker || {};
-                const itemOriginUuid = sysFlags?.origin?.uuid;
                 const itemOriginId = sysFlags?.origin?.uuid?.split('.').pop();
                 const logs = ActionManager.getFlattenedActions(combatant);
 

@@ -254,9 +254,12 @@ export class TrackerPipRenderer {
         const isEidolon = entry.label.startsWith("Eidolon: ");
         const displayLabel = isEidolon ? entry.label.slice("Eidolon: ".length) : entry.label;
         const isSustain = entry.slug === "sustain-a-spell";
-        const tooltipKey = isEidolon
-            ? (isSustain ? "UI.EidolonSustainedAction" : "UI.EidolonUsedAction")
-            : (isSustain ? "UI.SustainedAction" : "UI.UsedAction");
+        let tooltipKey: string;
+        if (isEidolon) {
+            tooltipKey = isSustain ? "UI.EidolonSustainedAction" : "UI.EidolonUsedAction";
+        } else {
+            tooltipKey = isSustain ? "UI.SustainedAction" : "UI.UsedAction";
+        }
         const fullTooltip = translate(tooltipKey, {
             label: displayLabel,
             suffix,

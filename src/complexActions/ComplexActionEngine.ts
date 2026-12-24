@@ -753,29 +753,32 @@ export class ComplexActionEngine {
         }
     }
 
+    private static _completeSatisfiedNestedChildren(leaf: LeafState, state: ActiveActivityState): void {
+        for (const childAction of leaf.childActions) {
+            if (!childAction.ComplexActionState || childAction.ComplexActionState.completedBy || !this.canComplete(childAction.ComplexActionState)) {
+                continue;
+            }
+            const nestedChildren = this.getAllChildActions(childAction.ComplexActionState);
+            const lastId = nestedChildren.at(-1)?.msgId || childAction.msgId;
+            childAction.ComplexActionState = this.complete(childAction.ComplexActionState, lastId);
+            childAction.label = this.formatState(childAction.ComplexActionState);
+            const orderedIdx = state.orderedActivityChildActions.findIndex(a => a.msgId === childAction.msgId);
+            if (orderedIdx !== -1) {
+                state.orderedActivityChildActions[orderedIdx].ComplexActionState = childAction.ComplexActionState;
+                state.orderedActivityChildActions[orderedIdx].label = childAction.label;
+            }
+        }
+    }
+
     private static _recursiveClose(node: ActionNode | GroupNode, state: ActiveActivityState, path: number[], force: boolean = false) {
         if (node.type === 'ACTION') {
             const id = this.generateId(...path);
             const leaf = state.leaves[id];
             const canInterrupt = node.properties?.modifiers?.includes('allowInterruption') ?? false;
             // Force close (e.g. for XOR siblings) or standard close for satisfied actions
-            if (force || (leaf?.satisfied && !canInterrupt)) {
-                if (leaf) {
-                    leaf.isClosed = true;
-                    for (const childAction of leaf.childActions) {
-                        if (childAction.ComplexActionState && !childAction.ComplexActionState.completedBy && this.canComplete(childAction.ComplexActionState)) {
-                            const nestedChildren = this.getAllChildActions(childAction.ComplexActionState);
-                            const lastId = nestedChildren[nestedChildren.length - 1]?.msgId || childAction.msgId;
-                            childAction.ComplexActionState = this.complete(childAction.ComplexActionState, lastId);
-                            childAction.label = this.formatState(childAction.ComplexActionState);
-                            const orderedIdx = state.orderedActivityChildActions.findIndex(a => a.msgId === childAction.msgId);
-                            if (orderedIdx !== -1) {
-                                state.orderedActivityChildActions[orderedIdx].ComplexActionState = childAction.ComplexActionState;
-                                state.orderedActivityChildActions[orderedIdx].label = childAction.label;
-                            }
-                        }
-                    }
-                }
+            if (leaf && (force || (leaf.satisfied && !canInterrupt))) {
+                leaf.isClosed = true;
+                this._completeSatisfiedNestedChildren(leaf, state);
             }
         } else if (node.type === 'GROUP') {
             node.value.forEach((child, idx) => {

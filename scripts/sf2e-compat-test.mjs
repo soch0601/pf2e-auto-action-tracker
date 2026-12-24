@@ -46,7 +46,7 @@ try {
         system: { id: 'sf2e' },
         sf2e: {},
         i18n: {
-            has: (k) => Object.prototype.hasOwnProperty.call(sf2eStrings, k),
+            has: (k) => Object.hasOwn(sf2eStrings, k),
             localize: (k) => sf2eStrings[k] ?? k
         }
     };

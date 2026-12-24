@@ -44,7 +44,6 @@ export class ConsumableDetector {
      * unless they are processed as free actions/reactions.
      */
     static getDetails(message: any) {
-        const flags = getSystemFlags(message) || {};
         const htmlPool = `${message.flavor || ""} ${message.content || ""}`.trim();
 
         // Use the label from the item name, or fall back to "Consumable"
