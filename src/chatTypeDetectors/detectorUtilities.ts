@@ -1,3 +1,5 @@
+import { getSystemFlags, resolveSystemI18nKey } from "../systemCompat.ts";
+
 export function stripHtml(html: string): string {
     let result = "";
     let inTag = false;
@@ -89,8 +91,9 @@ export function getInteractSubtype(cleanSubtitle: string): string {
         ];
 
         for (const key of keys) {
-            if (i18n.has(key) && i18n.localize(key).toLowerCase() === clean) {
-                const parts = key.split(".");
+            const resolvedKey = resolveSystemI18nKey(key);
+            if (i18n.has(resolvedKey) && i18n.localize(resolvedKey).toLowerCase() === clean) {
+                const parts = resolvedKey.split(".");
                 return parts[parts.length - 1].toLowerCase();
             }
         }
@@ -203,7 +206,7 @@ function getSubtypeFromMsgFlavor(htmlString: string): string | undefined {
  * For 2–4, an Interact-style subtype from the header (":draw", ":reload", ...) is appended
  */
 export function getSlugFromMessage(message: any, htmlPool?: string, opts: { useContextAction?: boolean } = {}): string | undefined {
-    const pf2e = message?.flags?.pf2e;
+    const pf2e = getSystemFlags(message);
     const pool = htmlPool ?? `${message?.flavor || ""} ${message?.content || ""}`.trim();
 
     const contextAction = (opts.useContextAction ?? true) ? pf2e?.context?.action : undefined;

@@ -6,6 +6,7 @@ import { DamageCombinator } from "../damageCombinator.ts";
 import { SocketSender } from "../sockets/SocketSender.ts";
 import { SettingsManager } from "../SettingsManager.ts";
 import { translate } from "../i18n.ts";
+import { getSystemFlags, getSystemFlagsNamespace } from "../systemCompat.ts";
 
 export class ChatCardRenderer {
     public static lastClickedMessageId: string | null = null;
@@ -337,7 +338,7 @@ export class ChatCardRenderer {
                 </div>
             `,
             flags: {
-                pf2e: {
+                [getSystemFlagsNamespace()]: {
                     origin: {
                         name: displayName,
                         type: "action",
@@ -388,7 +389,7 @@ export class ChatCardRenderer {
 
         const item = actor.items.get(itemId);
         const relatedEffects = actor.itemTypes.effect.filter((e: any) => {
-            const originUuid = e.flags?.pf2e?.origin?.uuid;
+            const originUuid = getSystemFlags(e)?.origin?.uuid;
             return (item && originUuid === item.uuid) || originUuid?.includes(itemId);
         });
 

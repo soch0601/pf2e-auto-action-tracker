@@ -17,6 +17,7 @@ import { SustainReminderService } from "./chat/SustainReminderService.ts";
 import { SocketSender } from "./sockets/SocketSender.ts";
 import { SummonManager } from "./summons/index.ts";
 import { translate } from "./i18n.ts";
+import { getSystemFlags } from "./systemCompat.ts";
 
 // Language-safe identifier for the system entry that drains reactions (stunned/paralyzed/etc.).
 export const REACTION_LOST_SLUG = "reaction-lost";
@@ -596,11 +597,10 @@ export class ActionManager {
                 parentEntry.ComplexActionState = newState;
                 parentEntry.label = ComplexActionFormatter.toString(newState);
 
-                if (newState.completedBy && newState.completedBy === msgId) {
-                    const overrideCost = ComplexActionEngine.getOverrideCost(newState);
-                    if (overrideCost) {
-                        parentEntry.cost = overrideCost;
-                    }
+                const nextCost = ComplexActionEngine.getOverrideCost(newState) ?? parentEntry.baseCost ?? parentEntry.cost;
+                if (typeof nextCost === "number") {
+                    parentEntry.cost = nextCost;
+                    parentEntry.actionCount = Math.min(3, Math.max(1, nextCost)) as 1 | 2 | 3;
                 }
             }
 
@@ -868,7 +868,7 @@ export class ActionManager {
             if (!message) {
                 logWarn(`ActionManager | Could not find ChatMessage ${app.msgId} of type ${app.type} in game.messages to cleanup with enhanced undo!`);
             }
-            const appliedDamage = message?.flags?.pf2e?.appliedDamage;
+            const appliedDamage = getSystemFlags(message)?.appliedDamage;
             if (appliedDamage && app.targetUuid) {
                 if (!appliedDamage.isReverted) {
                     await ActorManager.undoDamage(app.targetUuid, appliedDamage, app.msgId);

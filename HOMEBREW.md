@@ -76,6 +76,10 @@ Each entry in the JSON array (or passed to the API) must match:
     minOccurrences?: number,       // non-negative (defaults to 1)
     maxOccurrences?: number,       // >= minOccurrences (defaults to 1)
     overrideParentCost?: number,   // non-negative
+    overrideParentCostRules?: Array<{
+      minCost: number,             // child action cost threshold (>=)
+      overrideParentCost: number   // parent activity cost when threshold is met
+    }>,
     modifiers?: Array<
       | "combineDamage"
       | "deferMAP"
@@ -85,6 +89,20 @@ Each entry in the JSON array (or passed to the API) must match:
       | "mapIncrease2"
       | "actTogetherPartner"
     >
+  }
+}
+```
+Use `overrideParentCostRules` when an activity's parent cost scales with the child's measured/spent cost (for example, Sprint staying 2 actions for 1–4 Strides and bumping to 3 actions once cumulative Strides reach 5+):
+```js
+{
+  type: "ACTION",
+  properties: {
+    type: "move",
+    subtype: "stride",
+    minCost: 1,
+    maxCost: 6,
+    overrideParentCostRules: [{ minCost: 5, overrideParentCost: 3 }],
+    modifiers: ["allowInterruption", "manualFinish"]
   }
 }
 ```

@@ -1,5 +1,6 @@
 import type { IActionDetector } from "./IActionDetector.ts";
 import { logInfo } from "../logger.ts";
+import { getSystemFlags } from "../systemCompat.ts";
 
 export class HardIgnoreDetector {
 
@@ -7,7 +8,8 @@ export class HardIgnoreDetector {
     static readonly type = "HardIgnore";
 
     static shouldBreak(message: any): boolean {
-        const contextType = message.flags?.pf2e?.context?.type;
+        const sysFlags = getSystemFlags(message);
+        const contextType = sysFlags?.context?.type;
 
         const ignoredContexts = [
             "saving-throw",
@@ -21,16 +23,15 @@ export class HardIgnoreDetector {
             return true;
         }
 
-        const pf2e = message.flags?.pf2e;
         const content = message.content || "";
 
-        // 1. Identify "Item Cards" (Links)
-        const isItemCard = content.includes('class="pf2e chat-card item-card"');
+        // 1. Identify "Item Cards" (Links) for both PF2e and SF2e
+        const isItemCard = content.includes('class="pf2e chat-card item-card"') || content.includes('class="sf2e chat-card item-card"');
 
         // 2. Identify if it's a "Usage" message
         // Usage messages have 'context', Links have 'origin'
-        const hasContext = !!pf2e?.context;
-        const hasOrigin = !!pf2e?.origin;
+        const hasContext = !!sysFlags?.context;
+        const hasOrigin = !!sysFlags?.origin;
 
         // If it's an item card and has no activation context, it's a candidate for ignoring.
         if (isItemCard && hasOrigin && !hasContext) {
@@ -38,12 +39,12 @@ export class HardIgnoreDetector {
             // But we want to ignore Divine Wings (Link) because a 'Use' message is coming.
             // We can check if the item has an automation/effect that will trigger a 'Use' message.
 
-            const item: any = fromUuidSync(pf2e.origin.uuid);
+            const item: any = fromUuidSync(sysFlags.origin.uuid);
 
             // If the item has a 'self-effect', it will produce a 'Use' message. 
             // We ignore the link and wait for the Use.
             if (item?.system?.selfEffect) {
-                logInfo(`HardIgnoreDetector | Breaking on message ${message.id}: item card "${item?.name}" (${pf2e.origin.uuid}) has selfEffect, waiting for actual Use message`);
+                logInfo(`HardIgnoreDetector | Breaking on message ${message.id}: item card "${item?.name}" (${sysFlags.origin.uuid}) has selfEffect, waiting for actual Use message`);
                 return true;
             }
         }

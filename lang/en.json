@@ -148,6 +148,8 @@
   "PF2E_ACTION_TRACKER.UI.OverspentSuffix": " (Overspent)",
   "PF2E_ACTION_TRACKER.UI.UsedAction": "Used: {label}{suffix}{overspent}{info}",
   "PF2E_ACTION_TRACKER.UI.EidolonUsedAction": "Eidolon Used: {label}{suffix}{overspent}{info}",
+  "PF2E_ACTION_TRACKER.UI.SustainedAction": "Sustained: {label}{suffix}{overspent}{info}",
+  "PF2E_ACTION_TRACKER.UI.EidolonSustainedAction": "Eidolon Sustained: {label}{suffix}{overspent}{info}",
   "PF2E_ACTION_TRACKER.UI.OverflowTooltip": "{count} more action(s) used",
   "PF2E_ACTION_TRACKER.UI.FinishActivity": "Finish {name}",
   "PF2E_ACTION_TRACKER.UI.WaitingRequirements": "Waiting for requirements...",

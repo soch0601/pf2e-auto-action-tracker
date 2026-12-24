@@ -1,3 +1,5 @@
+import { getSystemFlags } from "../systemCompat.ts";
+
 type MapProfile = "standard" | "agile";
 
 type ActionMapMetadata = {
@@ -6,7 +8,7 @@ type ActionMapMetadata = {
 };
 
 export function getActionMapMetadata(message: any): ActionMapMetadata {
-    const context = message.flags?.pf2e?.context;
+    const context = getSystemFlags(message)?.context;
     const options = context?.options || [];
     const contextTraits = context?.traits || [];
     const itemTraits = message.item?.traits;

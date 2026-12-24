@@ -1,6 +1,7 @@
 import type { IActionDetector } from './IActionDetector.ts';
 import { SCOPE } from '../globals.ts';
 import { translate } from '../i18n.ts';
+import { getSystemFlags } from '../systemCompat.ts';
 
 export class SustainDetector {
 
@@ -13,7 +14,7 @@ export class SustainDetector {
 
     static isType(message: any): boolean {
         if (message.flags?.[SCOPE]?.isSustainAutomation) return true;
-        const originSlug = message.flags?.pf2e?.origin?.slug || message.flags?.origin?.slug || "";
+        const originSlug = getSystemFlags(message)?.origin?.slug || message.flags?.origin?.slug || "";
         if (originSlug === "sustain" || originSlug === "sustain-a-spell" || originSlug === "sustain-an-effect") return true;
         return false;
     }
@@ -31,7 +32,7 @@ export class SustainDetector {
       * Extracts info needed for Sustain tracking.
       */
     static getSustainMetadata(message: any) {
-        const flags = message.flags?.pf2e || {};
+        const flags = getSystemFlags(message) || {};
         const customFlags = message.flags?.[SCOPE] || {};
 
         // ID Extraction
@@ -62,11 +63,11 @@ export class SustainDetector {
     }
 
     /**
-     * Determines if this is a sustain message, either from our own personal messages or from PF2E
+     * Determines if this is a sustain message, either from our own personal messages or from PF2E/SF2E
      */
     static isSustainMessage(message: any): boolean {
         const item = message.item;
-        const flags = message.flags?.pf2e || {};
+        const flags = getSystemFlags(message) || {};
         const customFlags = message.flags?.[SCOPE] || {};
 
         if (customFlags.isSustainAutomation) return true;

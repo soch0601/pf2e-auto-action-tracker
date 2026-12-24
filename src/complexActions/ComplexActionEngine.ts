@@ -41,6 +41,7 @@ export class ComplexActionEngine {
                         minOccurrences: node.properties.minOccurrences ?? 1,
                         maxOccurrences: node.properties.maxOccurrences ?? 1,
                         overrideParentCost: node.properties.overrideParentCost,
+                        overrideParentCostRules: node.properties.overrideParentCostRules,
                         modifiers: node.properties.modifiers ?? [],
                         satisfied: (node.properties.minOccurrences ?? 1) === 0,
                         isClosed: false,
@@ -151,6 +152,7 @@ export class ComplexActionEngine {
                 leaf.childActions[actionIndex].label = moveData.isOverflow ? `${moveData.label}${suffix}` : moveData.label;
                 leaf.childActions[actionIndex].cost = 0; // Maintain the "swallow"
                 (leaf.childActions[actionIndex] as any).coords = moveData.activityPath;
+                (leaf.childActions[actionIndex] as any).measuredCost = moveData.cost;
 
                 // Critical: Update satisfied and isClosed based on overflow
                 leaf.satisfied = !moveData.isOverflow && moveData.cost >= (leaf.minCost || 1);
@@ -282,6 +284,21 @@ export class ComplexActionEngine {
         }
 
         for (const leaf of satisfiedLeaves) {
+            if (leaf.overrideParentCostRules && leaf.overrideParentCostRules.length > 0 && leaf.childActions.length > 0) {
+                const maxChildCost = Math.max(
+                    ...leaf.childActions.map(child =>
+                        typeof (child as any).measuredCost === 'number'
+                            ? (child as any).measuredCost
+                            : getEntryCost(child, state.orderedActivityChildActions)
+                    )
+                );
+                const matchingRules = leaf.overrideParentCostRules
+                    .filter(rule => maxChildCost >= rule.minCost)
+                    .sort((a, b) => b.minCost - a.minCost);
+                if (matchingRules.length > 0) {
+                    return matchingRules[0].overrideParentCost;
+                }
+            }
             if (typeof leaf.overrideParentCost === 'number') {
                 return leaf.overrideParentCost;
             }
@@ -481,7 +498,7 @@ export class ComplexActionEngine {
             }
 
             // --- STANDARD CLAIM LOGIC ---
-            if (leaf.type !== 'any' && (incoming.slug === 'step' || incoming.slug === 'leap' || incoming.slug === 'burrow' || incoming.slug === 'swim' || incoming.slug === 'fly' || incoming.slug === 'climb')) {
+            if (incoming.type === 'move' && leaf.type !== 'any' && (incoming.slug === 'step' || incoming.slug === 'leap' || incoming.slug === 'burrow' || incoming.slug === 'swim' || incoming.slug === 'fly' || incoming.slug === 'climb')) {
                 if (leaf && leaf.subtype !== incoming.slug) {
                     incoming.slug = 'stride';
                 }
@@ -528,6 +545,7 @@ export class ComplexActionEngine {
                         incoming.action.label = label;
                         incoming.action.isStep = isStep;
                         (incoming.action as any).coords = activityPath;
+                        (incoming.action as any).measuredCost = cost;
 
                         if (canInterrupt && leaf.childActions.length > 0) {
                             const existingAction = leaf.childActions[leaf.childActions.length - 1];
@@ -567,6 +585,8 @@ export class ComplexActionEngine {
                     logInfo(`ComplexActionEngine | Leaf [${id}] (${leaf.type}:${leaf.subtype || "*"}) rejected incoming "${incoming.slug}" due to type mismatch (incoming.type="${incoming.type}")`);
                     return { claimed: false, delegated: false };
                 }
+            } else if (leaf.type === 'move' && leaf.subtype === 'leap' && incoming.type === 'action' && incoming.slug === 'leap') {
+                // Allow Leap action cards (type: "action", slug: "leap") to satisfy move:leap leaves
             } else if (leaf.type !== incoming.type) {
                 logInfo(`ComplexActionEngine | Leaf [${id}] (${leaf.type}:${leaf.subtype || "*"}) rejected incoming "${incoming.slug}" due to type mismatch (incoming.type="${incoming.type}")`);
                 return { claimed: false, delegated: false };
@@ -625,10 +645,7 @@ export class ComplexActionEngine {
     }
 
     private static _isRangeSatisfied(nodes: (ActionNode | OperatorNode | GroupNode)[], state: ActiveActivityState, parentPath: number[] = []): boolean {
-        return nodes.every((n, index) => {
-            if (n.type === 'OPERATOR') return true;
-            return this.nodeIsSatisfied(n, state, [...parentPath, index]);
-        });
+        return this.nodeIsSatisfied({ type: 'GROUP', value: nodes }, state, parentPath);
     }
 
     public static nodeIsSatisfied(node: ActionNode | GroupNode, state: ActiveActivityState, path: number[]): boolean {
@@ -736,14 +753,32 @@ export class ComplexActionEngine {
         }
     }
 
+    private static _completeSatisfiedNestedChildren(leaf: LeafState, state: ActiveActivityState): void {
+        for (const childAction of leaf.childActions) {
+            if (!childAction.ComplexActionState || childAction.ComplexActionState.completedBy || !this.canComplete(childAction.ComplexActionState)) {
+                continue;
+            }
+            const nestedChildren = this.getAllChildActions(childAction.ComplexActionState);
+            const lastId = nestedChildren.at(-1)?.msgId || childAction.msgId;
+            childAction.ComplexActionState = this.complete(childAction.ComplexActionState, lastId);
+            childAction.label = this.formatState(childAction.ComplexActionState);
+            const orderedIdx = state.orderedActivityChildActions.findIndex(a => a.msgId === childAction.msgId);
+            if (orderedIdx !== -1) {
+                state.orderedActivityChildActions[orderedIdx].ComplexActionState = childAction.ComplexActionState;
+                state.orderedActivityChildActions[orderedIdx].label = childAction.label;
+            }
+        }
+    }
+
     private static _recursiveClose(node: ActionNode | GroupNode, state: ActiveActivityState, path: number[], force: boolean = false) {
         if (node.type === 'ACTION') {
             const id = this.generateId(...path);
             const leaf = state.leaves[id];
             const canInterrupt = node.properties?.modifiers?.includes('allowInterruption') ?? false;
             // Force close (e.g. for XOR siblings) or standard close for satisfied actions
-            if (force || (leaf?.satisfied && !canInterrupt)) {
-                if (leaf) leaf.isClosed = true;
+            if (leaf && (force || (leaf.satisfied && !canInterrupt))) {
+                leaf.isClosed = true;
+                this._completeSatisfiedNestedChildren(leaf, state);
             }
         } else if (node.type === 'GROUP') {
             node.value.forEach((child, idx) => {
@@ -816,8 +851,12 @@ export class ComplexActionEngine {
         if (!leaf.satisfied) return false;
 
         // A leaf is only truly satisfied if its base requirement is met 
-        // AND all of its child actions (which might be complex actions) are complete.
-        return leaf.childActions.every(a => !a.ComplexActionState || !!a.ComplexActionState.completedBy);
+        // AND all of its child actions (which might be complex actions) are complete or completable.
+        return leaf.childActions.every(a =>
+            !a.ComplexActionState ||
+            !!a.ComplexActionState.completedBy ||
+            this.canComplete(a.ComplexActionState)
+        );
     }
 
     private static _actionMeetsCostReqs(leaf: LeafState, incomingCost: number): boolean {

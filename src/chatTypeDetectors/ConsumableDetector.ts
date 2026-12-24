@@ -3,6 +3,7 @@ import { SCOPE } from '../globals.ts';
 import { getLabelFromMsgFlavor, getSlugFromMessage } from './detectorUtilities.ts';
 import { logInfo } from '../logger.ts';
 import { translate } from '../i18n.ts';
+import { getSystemFlags } from '../systemCompat.ts';
 
 export class ConsumableDetector {
 
@@ -14,7 +15,7 @@ export class ConsumableDetector {
       * This stops the parser from looking at other detectors (like generic action sniffer).
       */
     static shouldBreak(message: any): boolean {
-        const originType = message.flags?.pf2e?.origin?.type;
+        const originType = getSystemFlags(message)?.origin?.type;
         const isExplicitUse = !!message.flags?.[SCOPE]?.isExplicitUse;
 
         // If it's a consumable but we didn't explicitly trigger the 'use' flag, 
@@ -32,18 +33,17 @@ export class ConsumableDetector {
      * flagged it as a "use" via custom scope flags.
      */
     static isType(message: any): boolean {
-        const originType = message.flags?.pf2e?.origin?.type;
+        const originType = getSystemFlags(message)?.origin?.type;
         const isExplicitUse = !!message.flags?.[SCOPE]?.isExplicitUse;
 
         return originType === 'consumable' && isExplicitUse;
     }
 
     /**
-     * Consumables in PF2e almost universally cost 1 action (Interact),
+     * Consumables in PF2e/SF2e almost universally cost 1 action (Interact),
      * unless they are processed as free actions/reactions.
      */
     static getDetails(message: any) {
-        const flags = message.flags?.pf2e || {};
         const htmlPool = `${message.flavor || ""} ${message.content || ""}`.trim();
 
         // Use the label from the item name, or fall back to "Consumable"

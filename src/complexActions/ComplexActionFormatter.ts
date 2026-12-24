@@ -2,6 +2,7 @@ import { ComplexActionRegistry } from "./ComplexActionRegistry.ts";
 import type { ActiveActivityState, LeafState, GroupNode, ActionNode, OperatorNode, SpecialActivity } from "./types.d.ts";
 import { ComplexActionEngine } from "./ComplexActionEngine.ts";
 import { translate } from "../i18n.ts";
+import { resolveSystemI18nKey } from "../systemCompat.ts";
 
 export class ComplexActionFormatter {
 
@@ -66,10 +67,10 @@ export class ComplexActionFormatter {
     private static _getActivityName(definition: SpecialActivity): string {
         const slug = definition.slug;
 
-        // 1. Check if the active PF2e system has a localized action key
-        // Most base actions are mapped under PF2E.Actions.<PascalCase> or Action.<slug>
+        // 1. Check if the active PF2e/SF2e system has a localized action key
+        // Most base actions are mapped under PF2E.Actions.<PascalCase> (or SF2E.Actions.<PascalCase>)
         const pascalSlug = slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('');
-        const systemActionKey = `PF2E.Actions.${pascalSlug}`;
+        const systemActionKey = resolveSystemI18nKey(`PF2E.Actions.${pascalSlug}`);
         if (typeof game !== 'undefined' && (game as any)?.i18n?.has(systemActionKey)) {
             return (game as any).i18n.localize(systemActionKey);
         }
@@ -287,9 +288,9 @@ export class ComplexActionFormatter {
 
         let baseName: string;
 
-        // 1. Direct PF2e system action string lookup (e.g., PF2E.Action.Stride -> "Stride")
+        // 1. Direct PF2e/SF2e system action string lookup (e.g., PF2E.Action.Stride -> "Stride")
         const pascalKey = key.split(/[-_ ]+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join('');
-        const systemActionKey = `PF2E.Action.${pascalKey}`;
+        const systemActionKey = resolveSystemI18nKey(`PF2E.Action.${pascalKey}`);
         if (typeof game !== 'undefined' && (game as any)?.i18n?.has(systemActionKey)) {
             baseName = (game as any).i18n.localize(systemActionKey);
         } else {

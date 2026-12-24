@@ -9,7 +9,7 @@
     "style.css"
   ],
   "scripts": [],
-  "description": "Automates tracking of the action economy for Pathfinder 2e.",
+  "description": "Automates tracking of the action economy for Pathfinder 2e and Starfinder 2e.",
   "manifest": "https://github.com/soch0601/pf2e-auto-action-tracker/releases/latest/download/module.json",
   "download": "https://github.com/soch0601/pf2e-auto-action-tracker/releases/download/v0.24.0/pf2e-auto-action-tracker.zip",
   "version": "0.24.0",
@@ -66,6 +66,13 @@
         "compatibility": {
           "minimum": "6.0.0",
           "verified": "8.1.1"
+        }
+      },
+      {
+        "id": "sf2e",
+        "manifest": "https://github.com/foundryvtt/sf2e/releases/latest/download/system.json",
+        "compatibility": {
+          "minimum": "0.0.0"
         }
       }
     ]

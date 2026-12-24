@@ -253,7 +253,14 @@ export class TrackerPipRenderer {
         const fbInfo = getForceBarrageInfo(entry, flattenedLog);
         const isEidolon = entry.label.startsWith("Eidolon: ");
         const displayLabel = isEidolon ? entry.label.slice("Eidolon: ".length) : entry.label;
-        const fullTooltip = translate(isEidolon ? "UI.EidolonUsedAction" : "UI.UsedAction", {
+        const isSustain = entry.slug === "sustain-a-spell";
+        let tooltipKey: string;
+        if (isEidolon) {
+            tooltipKey = isSustain ? "UI.EidolonSustainedAction" : "UI.EidolonUsedAction";
+        } else {
+            tooltipKey = isSustain ? "UI.SustainedAction" : "UI.UsedAction";
+        }
+        const fullTooltip = translate(tooltipKey, {
             label: displayLabel,
             suffix,
             overspent: pip.isOver ? translate("UI.OverspentSuffix") : "",

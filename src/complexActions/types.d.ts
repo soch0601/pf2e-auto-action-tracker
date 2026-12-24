@@ -24,6 +24,7 @@ export interface ActionNode {
         maxOccurrences?: number;
         // This action might increase the base cost of the action, set it for all leaf nodes if one can override
         overrideParentCost?: number;
+        overrideParentCostRules?: { minCost: number; overrideParentCost: number }[];
         modifiers?: ActionModifier[];
     };
 }
@@ -54,6 +55,7 @@ export interface LeafState<TActionLogEntry = any> {
     minCost: number | undefined;
     maxCost: number | undefined;
     overrideParentCost: number | undefined;
+    overrideParentCostRules?: { minCost: number; overrideParentCost: number }[] | undefined;
     modifiers: ActionModifier[];
     minOccurrences: number;
     maxOccurrences: number;
